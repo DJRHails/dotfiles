@@ -29,7 +29,7 @@ BANNED_VOCAB=(
   # "harness" and "dynamic" stay in SKILL.md only: test harnesses and dynamic
   # dispatch are everyday technical terms here.
   utili[sz]e facilitate streamline empower
-  mosaic labyrinth beacon cornerstone
+  mosaic symphony labyrinth beacon cornerstone
   holistic multifaceted transformative
 )
 
