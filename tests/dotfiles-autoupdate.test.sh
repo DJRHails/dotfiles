@@ -52,6 +52,12 @@ setup_repo() {
   # without one this suite — which runs at commit time — would upgrade the
   # developer's real Homebrew on every macOS commit.
   stub_brew
+  # And an offline curl: update.sh refreshes tools from the network (glassine, sfw, gantry),
+  # and a real download would replace the stubs below mid-test. Cases that exercise a refresh
+  # re-stub curl (stub_curl, below) with the mode they need.
+  mkdir -p "$fake_home/.local/bin"
+  printf '#!/usr/bin/env bash\nexit 6\n' > "$fake_home/.local/bin/curl"
+  chmod +x "$fake_home/.local/bin/curl"
   git init --quiet --bare "$work/origin"
   git clone --quiet "$work/origin" "$work/clone" 2> /dev/null
   clone="$work/clone"
@@ -386,6 +392,14 @@ while [ \$# -gt 0 ]; do
   shift
 done
 case "\$url" in
+  *raw.githubusercontent.com/DJRHails/glassine/*)
+    case "$mode" in
+      glassine-new) printf '#!/usr/bin/env bash\necho "glassine 9.9.9"\n' > "\$out" ;;
+      glassine-same) cp "$fake_home/.local/bin/glassine" "\$out" ;;
+      glassine-garbage) printf '#!/usr/bin/env bash\nif then (\n' > "\$out" ;;
+      *) exit 22 ;;
+    esac
+    ;;
   *api.github.com*) printf '{"tag_name": "v9.9.9"}\n' ;;
   *releases/download*)
     [ "$mode" = download-fail ] && exit 22
@@ -719,6 +733,76 @@ log="$(run_update)"
 
 check "brew outdated fails after upgrade: nothing claimed" \
   "0" "$(grep -c 'brew: upgraded' <<< "$log")"
+
+# --- glassine refresh: a script that differs from main is replaced ------------
+setup_repo
+stub_glassine
+stub_curl glassine-new
+log="$(run_update)"
+
+check "glassine stale: update logged" \
+  "1" "$(grep -c 'glassine: updated' <<< "$log")"
+check "glassine stale: script replaced" \
+  "glassine 9.9.9" "$("$fake_home/.local/bin/glassine" version)"
+check "glassine stale: exits 0" "0" "$(cat "$work/status")"
+
+# --- glassine refresh: an identical script is left alone, silently ----------
+setup_repo
+stub_glassine
+stub_curl glassine-same
+log="$(run_update)"
+
+check "glassine current: nothing logged" "0" "$(grep -c 'glassine: updated' <<< "$log")"
+
+# --- glassine refresh: a download that does not parse is never installed -----
+setup_repo
+stub_glassine
+stub_curl glassine-garbage
+log="$(run_update)"
+
+check "glassine garbage: rejection logged" \
+  "1" "$(grep -c 'glassine: downloaded script does not parse' <<< "$log")"
+check "glassine garbage: stub still installed" \
+  "1" "$(grep -c 'glassine.calls' "$fake_home/.local/bin/glassine")"
+
+# A stand-in for modules/git/pq-age-identity.sh in the clone: prints the given recipient, or
+# fails like a host where age >= 1.4.0 can't be installed. The real script installs age and
+# writes a private key, neither of which belongs in a behaviour test of the updater.
+stub_pq_identity() {
+  mkdir -p "$clone/modules/git"
+  if [ "$1" = fail ]; then
+    printf '#!/usr/bin/env bash\necho "error: no age" >&2\nexit 1\n' \
+      > "$clone/modules/git/pq-age-identity.sh"
+  else
+    printf '#!/usr/bin/env bash\necho %s\n' "$1" > "$clone/modules/git/pq-age-identity.sh"
+  fi
+}
+
+# --- pq identity: a new recipient is logged once, then never again -------------
+setup_repo
+stub_pq_identity age1pq1first
+log="$(run_update)"
+log="$(run_update)"
+
+check "pq identity new: recipient logged once across two runs" \
+  "1" "$(grep -c "recipient is age1pq1first" <<< "$log")"
+check "pq identity new: exits 0" "0" "$(cat "$work/status")"
+
+# --- pq identity: a changed recipient is logged again --------------------------
+stub_pq_identity age1pq1second
+log="$(run_update)"
+
+check "pq identity changed: new recipient logged" \
+  "1" "$(grep -c "recipient is age1pq1second" <<< "$log")"
+
+# --- pq identity: a failing script is logged and does not stop the run --------
+setup_repo
+stub_pq_identity fail
+log="$(run_update)"
+
+check "pq identity fail: failure logged" "1" "$(grep -c 'pq-age-identity: FAILED' <<< "$log")"
+check "pq identity fail: no recipient logged" "0" "$(grep -c 'recipient is' <<< "$log")"
+check "pq identity fail: exits 0" "0" "$(cat "$work/status")"
 
 # --- homebrew: a non-macOS host never calls brew -------------------------------
 setup_repo
