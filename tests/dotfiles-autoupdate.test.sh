@@ -765,6 +765,45 @@ check "glassine garbage: rejection logged" \
 check "glassine garbage: stub still installed" \
   "1" "$(grep -c 'glassine.calls' "$fake_home/.local/bin/glassine")"
 
+# A stand-in for modules/git/pq-age-identity.sh in the clone: prints the given recipient, or
+# fails like a host where age >= 1.4.0 can't be installed. The real script installs age and
+# writes a private key, neither of which belongs in a behaviour test of the updater.
+stub_pq_identity() {
+  mkdir -p "$clone/modules/git"
+  if [ "$1" = fail ]; then
+    printf '#!/usr/bin/env bash\necho "error: no age" >&2\nexit 1\n' \
+      > "$clone/modules/git/pq-age-identity.sh"
+  else
+    printf '#!/usr/bin/env bash\necho %s\n' "$1" > "$clone/modules/git/pq-age-identity.sh"
+  fi
+}
+
+# --- pq identity: a new recipient is logged once, then never again -------------
+setup_repo
+stub_pq_identity age1pq1first
+log="$(run_update)"
+log="$(run_update)"
+
+check "pq identity new: recipient logged once across two runs" \
+  "1" "$(grep -c "recipient is age1pq1first" <<< "$log")"
+check "pq identity new: exits 0" "0" "$(cat "$work/status")"
+
+# --- pq identity: a changed recipient is logged again --------------------------
+stub_pq_identity age1pq1second
+log="$(run_update)"
+
+check "pq identity changed: new recipient logged" \
+  "1" "$(grep -c "recipient is age1pq1second" <<< "$log")"
+
+# --- pq identity: a failing script is logged and does not stop the run --------
+setup_repo
+stub_pq_identity fail
+log="$(run_update)"
+
+check "pq identity fail: failure logged" "1" "$(grep -c 'pq-age-identity: FAILED' <<< "$log")"
+check "pq identity fail: no recipient logged" "0" "$(grep -c 'recipient is' <<< "$log")"
+check "pq identity fail: exits 0" "0" "$(cat "$work/status")"
+
 # --- homebrew: a non-macOS host never calls brew -------------------------------
 setup_repo
 stub_uname Linux

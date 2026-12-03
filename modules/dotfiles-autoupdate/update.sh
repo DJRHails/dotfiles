@@ -409,7 +409,7 @@ ensure_gantry_cli_fresh() {
 }
 
 # Keep glassine current. modules/git/setup.sh installs it once into ~/.local/bin and never
-# again, so hosts drift: bonbon was still on 0.7.0 when 0.9.0 was current (2026-12-03), which
+# again, so hosts drift: one was still on 0.7.0 when 0.9.0 was current (2026-12-03), which
 # matters now that glassine defaults to post-quantum recipients. glassine ships from main with
 # no releases, so compare the installed script to main's and replace it when they differ.
 # Only the ~/.local/bin copy is managed here; a glassine installed elsewhere (brew, an image)
