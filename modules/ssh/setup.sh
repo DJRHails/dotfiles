@@ -21,7 +21,7 @@ generate_ssh_key () {
   fi
 
   # Ed25519 is no longer a safe default for new keys (NSA PQC advisory, 2026-12-01): use the
-  # hybrid post-quantum key where OpenSSH >= 10.6 offers it, RSA-4096 as the stopgap elsewhere.
+  # hybrid post-quantum key where OpenSSH >= 10.4 offers it, RSA-4096 as the stopgap elsewhere.
   if ssh -Q key | grep -qx 'ssh-mldsa44-ed25519'; then
     ssh-keygen -o -a 500 -t mldsa44-ed25519 -f "$keyFileName"
   else
