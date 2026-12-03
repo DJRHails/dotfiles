@@ -63,15 +63,19 @@ SOPS_URL="https://github.com/getsops/sops/releases/download/@TAG@/sops-@TAG@.lin
 # to only from v3.12.1 (its age v1.3 bump). An older sops still decrypts, but
 # glassine's clean filter then fails on every edit to an encrypted file, and
 # install::release_binary keeps whatever sops is already on PATH.
+sops_version () {
+  SOPS_DISABLE_VERSION_CHECK=1 sops --version 2> /dev/null | awk 'NR == 1 { print $2 }'
+}
+
+version_at_least () {
+  [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n1)" = "$2" ]
+}
+
 ensure_sops_floor () {
   local -r floor="3.12.1"
   platform::command_exists sops || return 0
-  local installed
-  installed="$(SOPS_DISABLE_VERSION_CHECK=1 sops --version 2> /dev/null |
-    awk 'NR == 1 { print $2 }')"
-  if [ "$(printf '%s\n%s\n' "$installed" "$floor" | sort -V | head -n1)" = "$floor" ]; then
-    return 0
-  fi
+  local -r installed="$(sops_version)"
+  version_at_least "$installed" "$floor" && return 0
 
   local -r bin="$(command -v sops)"
   if [ "$bin" = "$HOME/.local/bin/sops" ]; then
@@ -83,8 +87,15 @@ ensure_sops_floor () {
     fi
   elif platform::command_exists brew && brew list sops &> /dev/null; then
     log::execute "brew upgrade sops" "sops (was $installed)"
-  else
-    local -r stale="sops ${installed:-(unknown version)} at $bin is older than $floor"
+  fi
+
+  # Re-check whatever is first on PATH now: a remedy can succeed and still
+  # leave an older sops active (one shadowing brew's, or a second one further
+  # down PATH once ~/.local/bin/sops is moved aside).
+  hash -r
+  local -r active="$(sops_version)"
+  if ! version_at_least "$active" "$floor"; then
+    local -r stale="sops ${active:-(unknown version)} at $(command -v sops) is older than $floor"
     log::warning "$stale; upgrade it so glassine can encrypt edits"
   fi
 }
