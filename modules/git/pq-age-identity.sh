@@ -25,9 +25,18 @@ if ! age_ok; then
   if [ "$(uname -s)" = Darwin ]; then
     brew upgrade age >/dev/null 2>&1 || brew install age >/dev/null
   else
+    case "$(uname -m)" in
+    x86_64 | amd64) arch=amd64 ;;
+    aarch64 | arm64) arch=arm64 ;;
+    armv6l | armv7l) arch=arm ;;
+    *)
+      echo "error: no age v1.4.0 release for $(uname -m); install age >= 1.4.0 by hand" >&2
+      exit 1
+      ;;
+    esac
     tmp=$(mktemp -d)
     curl -fsSL -o "$tmp/age.tgz" \
-      https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz
+      "https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-$arch.tar.gz"
     tar -xzf "$tmp/age.tgz" -C "$tmp"
     mkdir -p "$HOME/.local/bin"
     install -m 755 "$tmp/age/age" "$tmp/age/age-keygen" "$HOME/.local/bin/"
@@ -43,6 +52,11 @@ mkdir -p "$(dirname "$keyfile")"
 chmod 700 "$(dirname "$keyfile")"
 if ! grep -q '^AGE-SECRET-KEY-PQ-1' "$keyfile" 2>/dev/null; then
   umask 077
+  # A key file without a final newline would glue our header onto its last identity line,
+  # and sops then rejects the whole file — every existing identity stops decrypting.
+  if [ -s "$keyfile" ] && [ -n "$(tail -c1 "$keyfile")" ]; then
+    echo >>"$keyfile"
+  fi
   {
     echo "# post-quantum glassine identity for $(hostname -s), created $(date -u +%F)"
     age-keygen -pq 2>/dev/null
