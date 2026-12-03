@@ -434,7 +434,12 @@ ensure_glassine_fresh() {
     return 0
   fi
   old="$("$bin" version 2>/dev/null)" || true
-  install -m 0755 "$tmp" "$bin" && rm -f "$tmp"
+  if ! install -m 0755 "$tmp" "$bin" 2>>"$LOG"; then
+    log "glassine: FAILED to install the update over $bin (see errors above); keeping ${old:-?}"
+    rm -f "$tmp"
+    return 0
+  fi
+  rm -f "$tmp"
   new="$("$bin" version 2>/dev/null)" || true
   log "glassine: updated ${old:-?} -> ${new:-?}"
 }
