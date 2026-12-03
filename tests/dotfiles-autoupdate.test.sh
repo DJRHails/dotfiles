@@ -52,6 +52,12 @@ setup_repo() {
   # without one this suite — which runs at commit time — would upgrade the
   # developer's real Homebrew on every macOS commit.
   stub_brew
+  # And an offline curl: update.sh refreshes tools from the network (glassine, sfw, gantry),
+  # and a real download would replace the stubs below mid-test. Cases that exercise a refresh
+  # re-stub curl (stub_curl, below) with the mode they need.
+  mkdir -p "$fake_home/.local/bin"
+  printf '#!/usr/bin/env bash\nexit 6\n' > "$fake_home/.local/bin/curl"
+  chmod +x "$fake_home/.local/bin/curl"
   git init --quiet --bare "$work/origin"
   git clone --quiet "$work/origin" "$work/clone" 2> /dev/null
   clone="$work/clone"
@@ -386,6 +392,14 @@ while [ \$# -gt 0 ]; do
   shift
 done
 case "\$url" in
+  *raw.githubusercontent.com/DJRHails/glassine/*)
+    case "$mode" in
+      glassine-new) printf '#!/usr/bin/env bash\necho "glassine 9.9.9"\n' > "\$out" ;;
+      glassine-same) cp "$fake_home/.local/bin/glassine" "\$out" ;;
+      glassine-garbage) printf '#!/usr/bin/env bash\nif then (\n' > "\$out" ;;
+      *) exit 22 ;;
+    esac
+    ;;
   *api.github.com*) printf '{"tag_name": "v9.9.9"}\n' ;;
   *releases/download*)
     [ "$mode" = download-fail ] && exit 22
@@ -719,6 +733,37 @@ log="$(run_update)"
 
 check "brew outdated fails after upgrade: nothing claimed" \
   "0" "$(grep -c 'brew: upgraded' <<< "$log")"
+
+# --- glassine refresh: a script that differs from main is replaced ------------
+setup_repo
+stub_glassine
+stub_curl glassine-new
+log="$(run_update)"
+
+check "glassine stale: update logged" \
+  "1" "$(grep -c 'glassine: updated' <<< "$log")"
+check "glassine stale: script replaced" \
+  "glassine 9.9.9" "$("$fake_home/.local/bin/glassine" version)"
+check "glassine stale: exits 0" "0" "$(cat "$work/status")"
+
+# --- glassine refresh: an identical script is left alone, silently ----------
+setup_repo
+stub_glassine
+stub_curl glassine-same
+log="$(run_update)"
+
+check "glassine current: nothing logged" "0" "$(grep -c 'glassine: updated' <<< "$log")"
+
+# --- glassine refresh: a download that does not parse is never installed -----
+setup_repo
+stub_glassine
+stub_curl glassine-garbage
+log="$(run_update)"
+
+check "glassine garbage: rejection logged" \
+  "1" "$(grep -c 'glassine: downloaded script does not parse' <<< "$log")"
+check "glassine garbage: stub still installed" \
+  "1" "$(grep -c 'glassine.calls' "$fake_home/.local/bin/glassine")"
 
 # --- homebrew: a non-macOS host never calls brew -------------------------------
 setup_repo

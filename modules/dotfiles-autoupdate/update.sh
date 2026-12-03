@@ -408,6 +408,55 @@ ensure_gantry_cli_fresh() {
   fi
 }
 
+# Keep glassine current. modules/git/setup.sh installs it once into ~/.local/bin and never
+# again, so hosts drift: bonbon was still on 0.7.0 when 0.9.0 was current (2026-12-03), which
+# matters now that glassine defaults to post-quantum recipients. glassine ships from main with
+# no releases, so compare the installed script to main's and replace it when they differ.
+# Only the ~/.local/bin copy is managed here; a glassine installed elsewhere (brew, an image)
+# is left alone. Every failure path returns 0 so an offline host doesn't block later steps.
+ensure_glassine_fresh() {
+  local bin="$HOME/.local/bin/glassine" tmp old new
+  [ -x "$bin" ] || return 0
+  tmp="$(mktemp)" || return 0
+  if ! curl -fsSL --max-time 30 -o "$tmp" \
+    https://raw.githubusercontent.com/DJRHails/glassine/main/glassine 2>>"$LOG"; then
+    log "glassine: update check failed (offline?)"
+    rm -f "$tmp"
+    return 0
+  fi
+  if cmp -s "$tmp" "$bin"; then
+    rm -f "$tmp"
+    return 0
+  fi
+  if ! bash -n "$tmp" 2>>"$LOG"; then
+    log "glassine: downloaded script does not parse; keeping the installed one"
+    rm -f "$tmp"
+    return 0
+  fi
+  old="$("$bin" version 2>/dev/null)" || true
+  install -m 0755 "$tmp" "$bin" && rm -f "$tmp"
+  new="$("$bin" version 2>/dev/null)" || true
+  log "glassine: updated ${old:-?} -> ${new:-?}"
+}
+
+# Make sure this host has a post-quantum age identity for glassine/sops. glassine repos are
+# moving to age1pq1 (ML-KEM-768 hybrid) recipients only, so a host without one can no longer
+# decrypt them. The script is idempotent: it creates the identity once and afterwards only
+# prints the public recipient. Log the recipient when it is new, so it can be allowed in repos.
+ensure_pq_age_identity() {
+  local script="$DOTFILES/modules/git/pq-age-identity.sh" recipient
+  [ -f "$script" ] || return 0
+  if ! recipient="$(bash "$script" 2>>"$LOG")"; then
+    log "pq-age-identity: FAILED (see errors above)"
+    return 0
+  fi
+  local marker="$HOME/.local/state/dotfiles/pq-age-recipient"
+  [ "$(cat "$marker" 2>/dev/null)" = "$recipient" ] && return 0
+  mkdir -p "$(dirname "$marker")"
+  printf '%s\n' "$recipient" >"$marker"
+  log "pq-age-identity: this host's recipient is $recipient — run 'glassine allow' with it in each repo it should read"
+}
+
 # Keep ~/.gitconfig.github-ssh in step with this host's GitHub SSH key. The
 # tracked gitconfig only *includes* that file (see modules/git/gitconfig): the
 # HTTPS -> SSH rewrite belongs on hosts whose ssh config has a Host entry for
@@ -455,6 +504,8 @@ ensure_gh_stack() {
 }
 
 update_dotfiles
+ensure_glassine_fresh
+ensure_pq_age_identity
 repair_glassine_worktree
 ensure_sfw_fresh
 ensure_gantry_cli_fresh
