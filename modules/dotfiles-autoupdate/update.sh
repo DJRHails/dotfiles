@@ -451,6 +451,7 @@ ensure_glassine_fresh() {
 ensure_pq_age_identity() {
   local script="$DOTFILES/modules/git/pq-age-identity.sh" recipient
   [ -f "$script" ] || return 0
+  [ "${DOTFILES_NO_PQ_IDENTITY:-}" = 1 ] && return 0
   if ! recipient="$(bash "$script" 2>>"$LOG")"; then
     log "pq-age-identity: FAILED (see errors above)"
     return 0

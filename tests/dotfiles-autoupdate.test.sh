@@ -804,6 +804,16 @@ check "pq identity fail: failure logged" "1" "$(grep -c 'pq-age-identity: FAILED
 check "pq identity fail: no recipient logged" "0" "$(grep -c 'recipient is' <<< "$log")"
 check "pq identity fail: exits 0" "0" "$(cat "$work/status")"
 
+# --- pq identity: DOTFILES_NO_PQ_IDENTITY=1 (image builds) never runs the script ---
+setup_repo
+stub_pq_identity age1pq1image
+log="$(DOTFILES_NO_PQ_IDENTITY=1 run_update)"
+
+check "pq identity opt-out: no recipient logged" "0" "$(grep -c 'recipient is' <<< "$log")"
+check "pq identity opt-out: no marker written" \
+  "absent" "$(cat "$fake_home/.local/state/dotfiles/pq-age-recipient" 2> /dev/null || echo absent)"
+check "pq identity opt-out: exits 0" "0" "$(cat "$work/status")"
+
 # --- homebrew: a non-macOS host never calls brew -------------------------------
 setup_repo
 stub_uname Linux

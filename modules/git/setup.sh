@@ -76,8 +76,14 @@ else
   log::execute "curl -fsSL https://raw.githubusercontent.com/DJRHails/glassine/main/glassine -o \$HOME/.local/bin/glassine && chmod +x \$HOME/.local/bin/glassine" "Glassine"
 fi
 # Every device gets a post-quantum (ML-KEM-768 hybrid) age identity: glassine repos use age1pq1
-# recipients only, so a device without one cannot decrypt them.
-log::execute "bash $DOTFILES/modules/git/pq-age-identity.sh" "Post-quantum age identity"
+# recipients only, so a device without one cannot decrypt them. Image builds set
+# DOTFILES_NO_PQ_IDENTITY=1: a key minted there would be baked into every container's image
+# layers, and containers get their identity injected at start instead.
+if [ "${DOTFILES_NO_PQ_IDENTITY:-}" = 1 ]; then
+  log::success "Post-quantum age identity skipped (DOTFILES_NO_PQ_IDENTITY=1)"
+else
+  log::execute "bash $DOTFILES/modules/git/pq-age-identity.sh" "Post-quantum age identity"
+fi
 github::install_cli
 
 # gh-stack: GitHub's official stacked-PR extension (needs gh >= 2.90 and an
