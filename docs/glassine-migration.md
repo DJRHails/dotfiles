@@ -38,14 +38,16 @@ prints the offending lines and CHECK FAILED (never a false OK).
 
 Notes:
 
-- **Recipients.** `.sops.yaml` holds the six keys published at
-  github.com/DJRHails.keys plus the single `gantry-bot` fleet key (private
-  half at `~/.gantry/agent-keys/gantry-bot/` on bonbon, injected into workers
-  at spawn); scoped rules may add per-folder guests (e.g. diagram-design). A host whose key is not among them
-  cannot decrypt — add it from an authorized host with
-  `glassine allow [--path <glob>] <key.pub | github:user>` and push (glassine
-  rotates the envelopes automatically). Passphrase-protected SSH keys are not
-  supported by sops' SSH support.
+- **Recipients.** `.sops.yaml` holds only post-quantum (ML-KEM-768 hybrid,
+  `age1pq1…`) recipients: one per device, plus the gantry fleet identity
+  injected into workers at spawn; scoped rules may add per-folder guests
+  (e.g. diagram-design). A host whose identity is not among them cannot
+  decrypt — run `bash ~/.files/modules/git/pq-age-identity.sh` on it, then
+  from an authorized host `glassine allow [--path <glob>] <age1pq1…>` and push
+  (glassine rotates the envelopes automatically). Never allow an
+  `ssh-ed25519`/`github:user`/X25519 recipient: it puts a classical key back
+  on every rotated envelope. Ciphertext from before the post-quantum cutover
+  is still readable by the old SSH keys.
 - **Mass "RECIPIENT DRIFT" from `glassine check` = stale glassine, not drift.**
   Scoped `path_regex` recipient rules (e.g. the diagram-design grant) need
   glassine ≥ 0.7.0; a 0.6.0 `check` flattens the policy, false-flags every
