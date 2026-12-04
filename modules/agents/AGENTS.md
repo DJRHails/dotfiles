@@ -154,7 +154,7 @@ When adding dependencies, CI actions, or tool versions, always look up the curre
 | `actionlint`   | -          | `actionlint .github/workflows/` - GitHub Actions linter                    |
 | `zizmor`       | -          | `zizmor .github/workflows/` - Actions security audit                       |
 | `prek`         | pre-commit | `prek run` - fast git hooks (Rust, no Python)                              |
-| `trash`        | rm         | `trash file` - moves to the OS trash (recoverable). **Never use** `rm -rf` |
+| `trash`        | rm         | `trash file` - moves to the OS trash (recoverable). |
 
 
 Prefer `ast-grep` over ripgrep when searching for code structure (function calls, class definitions, imports). Use ripgrep for literal strings and log messages.
@@ -216,7 +216,7 @@ All scripts must start with `set -euo pipefail`. Lint: `shellcheck script.sh && 
 
 ### GitHub Actions
 
-Pin actions to version tags: `actions/checkout@v4` (use `persist-credentials: false`). Scan workflows with `zizmor` before committing.
+Use the GitHub Actions skill for workflow changes. Keep checkout credentials disabled unless a job needs them.
 
 ### Docker
 
@@ -372,8 +372,6 @@ identical to the fix not working:**
 ## Pixel-precise user input — build a picker, don't iterate through prose
 
 When the answer is a single point or value on an image (crop coordinate, bounding box, mask, hex colour from a screenshot), **build a click-to-specify HTML tool from the start** instead of iterating through prose feedback like "a bit more to the left... too much... slightly up".
-
-**Why:** prose feedback on visual positions loses ~100 px per round trip. Reading compressed chat thumbnails back and applying an inverse offset compounds the error. On one crop task I averaged ~150 px absolute error across 7 images after 4+ rounds of prose corrections; the user's first pass through a click tool was pixel-perfect.
 
 **How to apply:**
 
@@ -571,15 +569,3 @@ clobber each other.
 | `context7`                  | Look up live documentation and code examples for any library/framework via Context7                |
 | `figma-dev-mode-mcp-server` | Figma Dev Mode — inspect designs and pull code/context from Figma frames (remote, `mcp.figma.com`) |
 | `playwriter`                | Control Chrome via Playwright — browser automation, scraping, testing, and recording               |
-
-
-
-
-## References
-
-- [trailofbits/claude-code-config](https://github.com/trailofbits/claude-code-config) - Security-hardened Claude Code configuration
-- [trailofbits/skills](https://github.com/trailofbits/skills) - Security auditing, code analysis, and development workflows
-- [trailofbits/skills-curated](https://github.com/trailofbits/skills-curated) - Curated skill collection
-- [obra/superpowers](https://github.com/obra/superpowers) - Workflow discipline skills
-- [anthropics/claude-code](https://github.com/anthropics/claude-code) - Official plugins (frontend-design, pr-review-toolkit)
-
