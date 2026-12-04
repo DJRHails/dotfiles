@@ -164,6 +164,9 @@ ignores "four bold lead-ins" bold-lead-in-list \
   "$(printf -- '- **Item %s:** text\n' 1 2 3 4)"
 flags "three rules" thematic-break "$(printf -- '---\nx\n---\ny\n---\n')"
 ignores "frontmatter delimiters" thematic-break "$(printf -- '---\ntitle: x\n---\nbody\n')"
+flags "unicode bullet" unicode-decoration "• first point"
+flags "maths-bold letters" unicode-decoration "This is 𝐯𝐞𝐫𝐲 important."
+ignores "arrow between numbers" unicode-decoration "Accuracy rose 38.6 → 45.8."
 
 # A word repeated on a line is one hit, whatever character precedes each use.
 repeats=$(categories_for "Robust, robust and (robust results." | grep -c '^\[banned-vocab\]$')
