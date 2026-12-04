@@ -57,6 +57,49 @@ setup_github_ssh_rewrite () {
   fi
 }
 
+SOPS_URL="https://github.com/getsops/sops/releases/download/@TAG@/sops-@TAG@.linux.@ARCH_DEB@"
+
+# .sops.yaml lists age1pq1 (ML-KEM hybrid) recipients, which sops can encrypt
+# to only from v3.12.1 (its age v1.3 bump). An older sops still decrypts, but
+# glassine's clean filter then fails on every edit to an encrypted file, and
+# install::release_binary keeps whatever sops is already on PATH.
+sops_version () {
+  SOPS_DISABLE_VERSION_CHECK=1 sops --version 2> /dev/null | awk 'NR == 1 { print $2 }'
+}
+
+version_at_least () {
+  [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n1)" = "$2" ]
+}
+
+ensure_sops_floor () {
+  local -r floor="3.12.1"
+  platform::command_exists sops || return 0
+  local -r installed="$(sops_version)"
+  version_at_least "$installed" "$floor" && return 0
+
+  local -r bin="$(command -v sops)"
+  if [ "$bin" = "$HOME/.local/bin/sops" ]; then
+    mv "$bin" "$bin.old" && hash -r
+    if install::release_binary "sops (was $installed)" "sops" "getsops/sops" "$SOPS_URL"; then
+      rm -f "$bin.old"
+    else
+      mv "$bin.old" "$bin"
+    fi
+  elif platform::command_exists brew && brew list sops &> /dev/null; then
+    log::execute "brew upgrade sops" "sops (was $installed)"
+  fi
+
+  # Re-check whatever is first on PATH now: a remedy can succeed and still
+  # leave an older sops active (one shadowing brew's, or a second one further
+  # down PATH once ~/.local/bin/sops is moved aside).
+  hash -r
+  local -r active="$(sops_version)"
+  if ! version_at_least "$active" "$floor"; then
+    local -r stale="sops ${active:-(unknown version)} at $(command -v sops) is older than $floor"
+    log::warning "$stale; upgrade it so glassine can encrypt edits"
+  fi
+}
+
 
 . "$DOTFILES/scripts/core/main.sh"
 . "$DOTFILES/modules/git/setup.prompt.sh"
@@ -65,8 +108,8 @@ setup_gitconfig
 setup_github_ssh_rewrite
 
 install::package "Git LFS" "git-lfs"
-install::release_binary "sops" "sops" "getsops/sops" \
-  "https://github.com/getsops/sops/releases/download/@TAG@/sops-@TAG@.linux.@ARCH_DEB@"
+install::release_binary "sops" "sops" "getsops/sops" "$SOPS_URL"
+ensure_sops_floor
 # Glassine (sops-backed git encryption, replaces transcrypt): a single script
 # with no release artifacts — install straight from the repo's main branch.
 if platform::command_exists glassine; then
