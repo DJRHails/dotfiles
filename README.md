@@ -48,7 +48,7 @@ links in `symlinks.conf` (and `symlinks.<os>.conf`), then runs `install.sh`, `in
 | Module                  | Description
 | ----------------------- | -----------
 | :sparkle: `agents`      | Shared coding-agent config — AGENTS.md, skills, commands, and subagents, symlinked into each agent's config dir.
-| `agy`                   | Antigravity CLI helpers (`agy::resume` to resolve and resume conversations by ID or prefix).
+| `agy`                   | Antigravity CLI: installs `agy` with Google's installer, defaults AI-credit overage (`useG1Credits`) to off, and `agy::resume` to resolve and resume conversations by ID or prefix.
 | `alwayson`              | Keep a macOS machine awake (pmset, with backup/restore).
 | `askllm`                | Ask an LLM from the terminal (git submodule behind `bin/askllm`).
 | `ci-runners`            | Self-hosted GitHub Actions runner pools, declared in `runners.conf` and reconciled by `provision.sh` (run by hand; no installer, so `bootstrap.sh` skips it).
@@ -119,6 +119,7 @@ Current edges:
 | Module          | Needs    | Why
 | --------------- | -------- | ---
 | `agents`        | `python` | `skills/` ships `uv run` and `python3` entrypoints.
+| `agy`           | `python` | `install.sh` merges the `useG1Credits` default into `settings.json` with `python3`.
 | `claude`        | `go`     | `install.sh` installs `ant` with `install::go_tool`.
 | `claude`        | `node`   | `mcp.json` launches playwriter and context7 with `npx`.
 | `claude`        | `python` | `settings.json` registers `python3 .../hooks/*.py` hooks.
@@ -165,7 +166,7 @@ docker build -t dotfiles .               # ./bootstrap.sh --cli --yes on a clean
   ship an installer for one OS only (`alwayson` and `raycast` are macOS-only); look for
   `install.<os>.sh`.
 - **Not pinned.** Some modules fetch the latest release or a vendor install script (`go`,
-  `python`, `zsh`, `sfw`, and `tailscale` on Ubuntu), so two runs a month apart can install
+  `python`, `zsh`, `sfw`, `agy`, and `tailscale` on Ubuntu), so two runs a month apart can install
   different versions.
 
 ## :zap: Inspired by
