@@ -24,6 +24,7 @@ _spec.loader.exec_module(ras)
 
 CLAUDE_ID = "375fda41-9a3f-4b2c-8d1e-0aa1b2c3d4e5"
 PI_ID = "019ffb15-8130-7778-9440-aabbccddeeff"
+AGY_ID = "361816cd-017a-406c-aaf0-6bce9e039827"
 
 
 def test_full_session_id_claude_stem_is_the_uuid() -> None:
@@ -39,8 +40,13 @@ def test_full_session_id_pi_bare_stem_passes_through() -> None:
     assert ras.full_session_id("pi", f"/x/sessions/y/{PI_ID}.jsonl") == PI_ID
 
 
+def test_full_session_id_agy_extracts_conversation_dir_uuid() -> None:
+    path = f"/x/.gemini/antigravity-cli/brain/{AGY_ID}/.system_generated/logs/transcript.jsonl"
+    assert ras.full_session_id("agy", path) == AGY_ID
+
+
 def test_resolved_ids_satisfy_the_uuid_postcondition() -> None:
-    for sid in (CLAUDE_ID, PI_ID):
+    for sid in (CLAUDE_ID, PI_ID, AGY_ID):
         assert ras.UUID_LINE.fullmatch(sid)
 
 

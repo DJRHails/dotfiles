@@ -1,11 +1,11 @@
 ---
 name: session-search
-description: Search previous Claude Code session history by keyword. Use when the user asks to find a past conversation, recall what was discussed, or locate a session where a topic came up.
+description: Search previous Claude Code, Pi, and Antigravity session history by keyword. Use when the user asks to find a past conversation, recall what was discussed, or locate a session where a topic came up.
 ---
 
 # Session Search
 
-Search across all Claude Code session transcripts (every `~/.claude*/` config dir — `.claude`, `.claude-ant`, etc. — plus `~/.agents/`) and Pi agent sessions (`~/.pi/agent/sessions/`), including Pi artifacts (plans, context docs, etc.).
+Search across all Claude Code session transcripts (every `~/.claude*/` config dir — `.claude`, `.claude-ant`, etc. — plus `~/.agents/`), Pi agent sessions (`~/.pi/agent/sessions/`, including Pi artifacts), and Antigravity sessions (`~/.gemini/antigravity*/brain/`, including Antigravity artifacts).
 
 ## When to use
 
@@ -54,9 +54,10 @@ For each matching session the script prints:
 
 ## Notes
 
-- Searches `~/.claude*/projects/` (all config-dir variants), `~/.agents/projects/`, and `~/.pi/agent/sessions/` for session transcripts
-- History index from every `~/.claude*/history.jsonl` plus `~/.agents/history.jsonl`
+- Searches `~/.claude*/projects/` (all config-dir variants), `~/.agents/projects/`, `~/.pi/agent/sessions/`, and `~/.gemini/antigravity*/brain/` for session transcripts
+- History index from every `~/.claude*/history.jsonl` plus `~/.agents/history.jsonl`; Antigravity titles, timestamps, and workspace paths come from `~/.gemini/antigravity*/conversation_summaries.db`
 - Pi sessions are identified with `[pi]` label and resume via `pi::resume <id>` (cd's into the session's directory, then `pi --session <id>`; defined in `modules/pi/aliases.zsh`)
-- Pi artifacts (markdown files under `artifacts/`) are also searched and labelled `(pi artifact: <name>)`
+- Antigravity sessions are identified with `[agy]` label and resume via `agy::resume <id>` (cd's into the session's workspace, then `agy --resume <id>`; defined in `modules/agy/aliases.zsh`)
+- Pi artifacts (markdown files under `artifacts/`) and Antigravity artifacts (markdown files under `brain/<id>/`, excluding `.system_generated/`, `scratch/`, and `.user_uploaded/`) are also searched and labelled `(pi artifact: <name>)` / `(agy artifact: <name>)`
 - Searches text content from user and assistant messages (skips tool calls, binary data, etc.)
 - Subagent files are not searched (only top-level session files)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Search Claude Code and Pi session history by keyword.
+"""Search Claude Code, Pi, and Antigravity session history by keyword.
 
 Usage:
     session-search <query> [--project <path>] [--context <n>] [--limit <n>]
@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sqlite3
 import sys
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
@@ -22,6 +23,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlparse
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -46,6 +48,12 @@ PROJECTS_DIRS = [
 
 PI_SESSIONS_DIR = PI_DIR / "agent" / "sessions"
 
+# Every `~/.gemini/antigravity*` dir (`antigravity-cli`, `antigravity`, future variants)
+# shares the `conversation_summaries.db` + `brain/<uuid>/.system_generated/logs/transcript.jsonl` layout.
+ANTIGRAVITY_DIRS = sorted(
+    p for p in (Path.home() / ".gemini").glob("antigravity*") if p.is_dir()
+)
+
 MAX_SNIPPET_LINES = 6
 MAX_DISPLAYED_MATCHES = 3
 
@@ -54,6 +62,8 @@ _UUID_RE = re.compile(
 )
 
 _TEXT_BLOCK_TYPES = frozenset(("text", "thinking"))
+_USER_REQUEST_RE = re.compile(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", re.DOTALL)
+_AGY_SKIP_ARTIFACT_DIRS = frozenset((".system_generated", ".user_uploaded", "scratch"))
 
 
 # ---------------------------------------------------------------------------
@@ -65,6 +75,8 @@ class SessionSource(Enum):
     CLAUDE = "claude"
     PI = "pi"
     PI_ARTIFACT = "pi-artifact"
+    AGY = "agy"
+    AGY_ARTIFACT = "agy-artifact"
 
 
 @dataclass(kw_only=True, frozen=True)
@@ -94,6 +106,15 @@ class PiSessionHeader:
     timestamp_iso: str = ""
     cwd: str = ""
     name: str = ""
+
+
+@dataclass(kw_only=True, frozen=True)
+class AgySummary:
+    title: str = ""
+    preview: str = ""
+    timestamp_ms: int = 0
+    workspace: str = ""
+    is_subagent: bool = False
 
 
 @dataclass(kw_only=True, frozen=True)
@@ -166,6 +187,57 @@ def load_history_index() -> dict[str, HistoryEntry]:
     return index
 
 
+def _first_workspace_from_uris(raw: str) -> str:
+    if not raw:
+        return ""
+    try:
+        uris = json.loads(raw)
+    except json.JSONDecodeError:
+        return ""
+    if not isinstance(uris, list):
+        return ""
+    for uri in uris:
+        if not isinstance(uri, str):
+            continue
+        parsed = urlparse(uri)
+        if parsed.scheme == "file" and parsed.path:
+            return unquote(parsed.path)
+        if uri.startswith("/"):
+            return uri
+    return ""
+
+
+def load_agy_summaries() -> dict[str, AgySummary]:
+    summaries: dict[str, AgySummary] = {}
+    for agy_dir in ANTIGRAVITY_DIRS:
+        db_path = agy_dir / "conversation_summaries.db"
+        if not db_path.exists():
+            continue
+        try:
+            conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=1.0)
+            try:
+                rows = conn.execute(
+                    "SELECT conversation_id, title, preview, last_modified_time, "
+                    "workspace_uris, parent_conversation_id, nesting_depth "
+                    "FROM conversation_summaries"
+                ).fetchall()
+            finally:
+                conn.close()
+        except (sqlite3.Error, OSError):
+            continue
+        for cid, title, preview, modified, uris, parent_id, depth in rows:
+            if not cid:
+                continue
+            summaries[cid] = AgySummary(
+                title=title or "",
+                preview=preview or "",
+                timestamp_ms=_iso_to_ms(modified or ""),
+                workspace=_first_workspace_from_uris(uris or ""),
+                is_subagent=bool(parent_id) or bool(depth),
+            )
+    return summaries
+
+
 # ---------------------------------------------------------------------------
 # File discovery — one generator per source, composed at the top
 # ---------------------------------------------------------------------------
@@ -212,11 +284,69 @@ def _discover_pi_artifacts(project_filter: str | None) -> Iterator[SessionFile]:
             yield SessionFile(file_id=md.stem, path=md, source=SessionSource.PI_ARTIFACT)
 
 
-def find_session_files(project_filter: str | None = None) -> list[SessionFile]:
+def _discover_agy_sessions(
+    project_filter: str | None,
+    agy_summaries: dict[str, AgySummary],
+) -> Iterator[SessionFile]:
+    for agy_dir in ANTIGRAVITY_DIRS:
+        brain_dir = agy_dir / "brain"
+        if not brain_dir.exists():
+            continue
+        for conv_dir in brain_dir.iterdir():
+            if not conv_dir.is_dir() or not _UUID_RE.match(conv_dir.name):
+                continue
+            summary = agy_summaries.get(conv_dir.name)
+            if summary and summary.is_subagent:
+                continue
+            if not _matches_filter(summary.workspace if summary else "", project_filter):
+                continue
+            transcript = conv_dir / ".system_generated" / "logs" / "transcript.jsonl"
+            if transcript.exists():
+                yield SessionFile(
+                    file_id=conv_dir.name,
+                    path=transcript,
+                    source=SessionSource.AGY,
+                )
+
+
+def _discover_agy_artifacts(
+    project_filter: str | None,
+    agy_summaries: dict[str, AgySummary],
+) -> Iterator[SessionFile]:
+    for agy_dir in ANTIGRAVITY_DIRS:
+        brain_dir = agy_dir / "brain"
+        if not brain_dir.exists():
+            continue
+        for conv_dir in brain_dir.iterdir():
+            if not conv_dir.is_dir() or not _UUID_RE.match(conv_dir.name):
+                continue
+            summary = agy_summaries.get(conv_dir.name)
+            if summary and summary.is_subagent:
+                continue
+            if not _matches_filter(summary.workspace if summary else "", project_filter):
+                continue
+            for md in conv_dir.rglob("*.md"):
+                rel_parts = md.relative_to(conv_dir).parts
+                if any(part in _AGY_SKIP_ARTIFACT_DIRS for part in rel_parts[:-1]):
+                    continue
+                yield SessionFile(
+                    file_id=conv_dir.name,
+                    path=md,
+                    source=SessionSource.AGY_ARTIFACT,
+                )
+
+
+def find_session_files(
+    project_filter: str | None = None,
+    agy_summaries: dict[str, AgySummary] | None = None,
+) -> list[SessionFile]:
+    summaries = load_agy_summaries() if agy_summaries is None else agy_summaries
     return [
         *_discover_claude_sessions(project_filter),
         *_discover_pi_sessions(project_filter),
         *_discover_pi_artifacts(project_filter),
+        *_discover_agy_sessions(project_filter, summaries),
+        *_discover_agy_artifacts(project_filter, summaries),
     ]
 
 
@@ -267,9 +397,37 @@ def _extract_text_blocks_pi(obj: dict[str, Any]) -> list[tuple[str, str]]:
     return _extract_message_texts(obj.get("message", {}))
 
 
+def _extract_agy_user_text(raw: str) -> str:
+    match = _USER_REQUEST_RE.search(raw)
+    if match:
+        return match.group(1)
+    return raw
+
+
+def _extract_text_blocks_agy(obj: dict[str, Any]) -> list[tuple[str, str]]:
+    source = obj.get("source")
+    step_type = obj.get("type")
+    if source == "USER_EXPLICIT" and step_type == "USER_INPUT":
+        content = obj.get("content", "")
+        if isinstance(content, str) and (text := _extract_agy_user_text(content).strip()):
+            return [("user", text)]
+        return []
+    if source == "MODEL" and step_type == "PLANNER_RESPONSE":
+        pairs: list[tuple[str, str]] = []
+        content = obj.get("content", "")
+        if isinstance(content, str) and content:
+            pairs.append(("assistant", content))
+        thinking = obj.get("thinking", "")
+        if isinstance(thinking, str) and thinking:
+            pairs.append(("assistant", thinking))
+        return pairs
+    return []
+
+
 _TEXT_EXTRACTORS = {
     SessionSource.CLAUDE: _extract_text_blocks_claude,
     SessionSource.PI: _extract_text_blocks_pi,
+    SessionSource.AGY: _extract_text_blocks_agy,
 }
 
 
@@ -359,7 +517,7 @@ def _search_jsonl(sf: SessionFile, lower_terms: Sequence[str], context_chars: in
 
 def search_session(sf: SessionFile, terms: Sequence[str], context_chars: int) -> list[MatchSnippet]:
     lower_terms = [t.lower() for t in terms]
-    if sf.source == SessionSource.PI_ARTIFACT:
+    if sf.source in (SessionSource.PI_ARTIFACT, SessionSource.AGY_ARTIFACT):
         return _search_artifact(sf.path, lower_terms, context_chars)
     return _search_jsonl(sf, lower_terms, context_chars)
 
@@ -436,16 +594,65 @@ def _build_claude_result(
     )
 
 
+def _first_agy_prompt(path: Path) -> str:
+    for obj in _read_jsonl(path):
+        if obj.get("source") == "USER_EXPLICIT" and obj.get("type") == "USER_INPUT":
+            content = obj.get("content", "")
+            if isinstance(content, str) and (text := _extract_agy_user_text(content).strip()):
+                return " ".join(text.split())
+    return ""
+
+
+def _build_agy_result(
+    sf: SessionFile,
+    matches: tuple[MatchSnippet, ...],
+    agy_summaries: dict[str, AgySummary],
+) -> SearchResult:
+    summary = agy_summaries.get(sf.file_id, AgySummary())
+    display = summary.title or summary.preview or _first_agy_prompt(sf.path) or "(agy session)"
+    return SearchResult(
+        session_id=sf.file_id,
+        path=sf.path,
+        display=display,
+        timestamp_ms=summary.timestamp_ms or _mtime_ms(sf.path),
+        project=summary.workspace,
+        source=SessionSource.AGY,
+        matches=matches,
+    )
+
+
+def _build_agy_artifact_result(
+    sf: SessionFile,
+    matches: tuple[MatchSnippet, ...],
+    agy_summaries: dict[str, AgySummary],
+) -> SearchResult:
+    summary = agy_summaries.get(sf.file_id, AgySummary())
+    return SearchResult(
+        session_id=sf.file_id,
+        path=sf.path,
+        display=f"(agy artifact: {sf.path.name})",
+        timestamp_ms=_mtime_ms(sf.path),
+        project=summary.workspace,
+        source=SessionSource.AGY_ARTIFACT,
+        matches=matches,
+    )
+
+
 def build_result(
     sf: SessionFile,
     matches: Sequence[MatchSnippet],
     history: dict[str, HistoryEntry],
+    agy_summaries: dict[str, AgySummary] | None = None,
 ) -> SearchResult:
     match_tuple = tuple(matches)
     if sf.source == SessionSource.PI:
         return _build_pi_result(sf, match_tuple)
     if sf.source == SessionSource.PI_ARTIFACT:
         return _build_artifact_result(sf, match_tuple)
+    if sf.source == SessionSource.AGY:
+        return _build_agy_result(sf, match_tuple, agy_summaries or {})
+    if sf.source == SessionSource.AGY_ARTIFACT:
+        return _build_agy_artifact_result(sf, match_tuple, agy_summaries or {})
     return _build_claude_result(sf, match_tuple, history)
 
 
@@ -464,7 +671,9 @@ def format_timestamp(ts_ms: int) -> str:
 def _format_location(result: SearchResult) -> str:
     if result.source == SessionSource.PI:
         return f"Resume:   pi::resume {result.session_id}"
-    if result.source == SessionSource.PI_ARTIFACT:
+    if result.source == SessionSource.AGY:
+        return f"Resume:   agy::resume {result.session_id}"
+    if result.source in (SessionSource.PI_ARTIFACT, SessionSource.AGY_ARTIFACT):
         return f"File:     {result.path}"
     return f"Resume:   claude::resume {result.session_id}"
 
@@ -477,10 +686,16 @@ def _format_snippet(m: MatchSnippet) -> str:
     return f"\n  [{m.role}] (line {m.line}):\n{body}"
 
 
+_SOURCE_LABELS = {
+    SessionSource.PI: " [pi]",
+    SessionSource.AGY: " [agy]",
+}
+
+
 def print_result(result: SearchResult) -> None:
     ts = format_timestamp(result.timestamp_ms)
     proj = result.project.rsplit("/", 1)[-1] if result.project else "unknown"
-    source_label = " [pi]" if result.source == SessionSource.PI else ""
+    source_label = _SOURCE_LABELS.get(result.source, "")
 
     print(f"\n{'=' * 72}")
     print(f"Session:  {result.session_id}{source_label}")
@@ -504,7 +719,7 @@ def print_result(result: SearchResult) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Search Claude Code and Pi session history")
+    parser = argparse.ArgumentParser(description="Search Claude Code, Pi, and Antigravity session history")
     parser.add_argument("query", help="Search terms (space-separated, all must match)")
     parser.add_argument("--project", help="Filter to project directories containing this string")
     parser.add_argument("--context", type=int, default=200, help="Characters of context around match (default: 200)")
@@ -517,9 +732,10 @@ def main() -> None:
         sys.exit(1)
 
     history = load_history_index()
+    agy_summaries = load_agy_summaries()
     results: list[SearchResult] = [
-        build_result(sf, matches, history)
-        for sf in find_session_files(args.project)
+        build_result(sf, matches, history, agy_summaries)
+        for sf in find_session_files(args.project, agy_summaries)
         if (matches := search_session(sf, terms, args.context))
     ]
     results.sort(key=lambda r: r.timestamp_ms, reverse=True)
