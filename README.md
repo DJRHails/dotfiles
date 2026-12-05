@@ -48,6 +48,7 @@ links in `symlinks.conf` (and `symlinks.<os>.conf`), then runs `install.sh`, `in
 | Module                  | Description
 | ----------------------- | -----------
 | :sparkle: `agents`      | Shared coding-agent config — AGENTS.md, skills, commands, and subagents, symlinked into each agent's config dir.
+| `agy`                   | Antigravity CLI helpers (`agy::resume` to resolve and resume conversations by ID or prefix).
 | `alwayson`              | Keep a macOS machine awake (pmset, with backup/restore).
 | `askllm`                | Ask an LLM from the terminal (git submodule behind `bin/askllm`).
 | `ci-runners`            | Self-hosted GitHub Actions runner pools, declared in `runners.conf` and reconciled by `provision.sh` (run by hand; no installer, so `bootstrap.sh` skips it).

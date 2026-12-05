@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Resume an unfinished claude/pi session into a cmux tab — local or remote.
+"""Resume an unfinished claude/pi/agy session into a cmux tab — local or remote.
 
 The judge-and-resume workflow (SKILL.md "Resurrecting unfinished agent work") ends with a list of
 dead-but-unfinished agent sessions. This script performs the resume for one of them:
 
-  local host   send `claude::resume <id>` / `pi::resume <id>` into a fresh surface — the zsh
-               helpers (modules/claude/aliases.zsh, modules/pi/aliases.zsh) resolve the transcript,
-               cd to its recorded cwd, and route the owning config dir/profile.
+  local host   send `claude::resume <id>` / `pi::resume <id>` / `agy::resume <id>` into a fresh
+               surface — the zsh helpers (modules/{claude,pi,agy}/aliases.zsh) resolve the
+               transcript, cd to its recorded cwd, and route the owning config dir/profile.
   remote host  `zellij action write-chars` is silently dropped against detached sessions, so the
                resume command is declared in a LAYOUT and the session is created around it:
                `mosh <host> -- zellij --session cmux-<host>-<kind>-<slug> --new-session-with-layout
@@ -61,12 +61,18 @@ LOAD_WINDOW = 90     # once landed, waiting for the agent TUI to show the sessio
 # ambiguity check pass while the alias `head -1`s a different profile's file.
 CLAUDE_ROOTS = ["~/.claude", "~/.claude-ant", "~/.agents"]
 PI_ROOTS = ["~/.pi*/agent/sessions"]
+AGY_ROOTS = ["~/.gemini/antigravity*/brain"]
 
 
 def find_transcripts(host: str, kind: str, fragment: str) -> list[str]:
-    roots = CLAUDE_ROOTS if kind == "claude" else PI_ROOTS
-    script = (f"find {' '.join(roots)} -name '*{fragment}*.jsonl' "
-              "-not -path '*/subagents/*' 2>/dev/null; true")
+    if kind == "agy":
+        script = (f"find {' '.join(AGY_ROOTS)} "
+                  f"-path '*{fragment}*/.system_generated/logs/transcript.jsonl' "
+                  "2>/dev/null; true")
+    else:
+        roots = CLAUDE_ROOTS if kind == "claude" else PI_ROOTS
+        script = (f"find {' '.join(roots)} -name '*{fragment}*.jsonl' "
+                  "-not -path '*/subagents/*' 2>/dev/null; true")
     if host == _RD.LOCAL_HOST:
         out = _RD.sh(["sh", "-c", script]).stdout
     else:
@@ -89,7 +95,11 @@ def remote_sessions(host: str) -> list[str]:
 
 
 def full_session_id(kind: str, transcript: str) -> str:
-    stem = Path(transcript).stem
+    path = Path(transcript)
+    if kind == "agy":
+        # .../<brain>/<uuid>/.system_generated/logs/transcript.jsonl -> <uuid>
+        return path.parents[2].name if len(path.parents) >= 3 else path.stem
+    stem = path.stem
     return stem.split("_", 1)[1] if kind == "pi" and "_" in stem else stem
 
 
@@ -160,7 +170,7 @@ def send_until_landed(sref: str, wref: str, cmd: str, session_id: str,
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--host", default=_RD.LOCAL_HOST)
-    ap.add_argument("--kind", required=True, choices=["claude", "pi"])
+    ap.add_argument("--kind", required=True, choices=["claude", "pi", "agy"])
     ap.add_argument("--id", required=True, dest="fragment",
                     help="session id or a uniquely-matching fragment")
     ap.add_argument("--slug", required=True,

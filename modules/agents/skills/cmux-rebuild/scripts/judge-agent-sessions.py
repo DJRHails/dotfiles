@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Inventory recent claude sessions across every config store, mark the live ones, and judge the
-dead ones finished or unfinished — the automated front half of judge-and-resume (SKILL.md).
+"""Inventory recent claude and antigravity (agy) sessions across every config store, mark the live
+ones, and judge the dead ones finished or unfinished — the automated front half of judge-and-resume.
 
   python3 judge-agent-sessions.py [--days 2]          # report; unfinished ones get a resume command
   python3 judge-agent-sessions.py --resume-unfinished # run those resumes on the local host, in turn
@@ -29,14 +29,17 @@ but never auto-resumed (a killed cron worker is re-run by its cron) unless --all
 from __future__ import annotations
 
 import argparse
+import fcntl
 import importlib.util
 import json
 import re
+import sqlite3
 import subprocess
 import sys
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 _SPEC = importlib.util.spec_from_file_location(
     "rebuild_durable", Path(__file__).with_name("rebuild-durable.py"))
@@ -47,6 +50,9 @@ _SPEC.loader.exec_module(_RD)
 # projects/ tree of transcripts and a sessions/ dir of per-process liveness files.
 STORES = {"claude": Path.home() / ".claude", "ant": Path.home() / ".claude-ant",
           "agents": Path.home() / ".agents"}
+AGY_STORES = sorted(
+    p for p in (Path.home() / ".gemini").glob("antigravity*") if p.is_dir()
+)
 UNFINISHED = {"pending-tool", "mid-turn", "asked", "self-flagged"}
 PROBE_CHARS = 600  # of the final text, the lede and the tail the asked / self-flagged patterns see
 # The session file's procStart is UTC in month-day order; `ps -o lstart` is LOCAL time, month-day
@@ -57,7 +63,7 @@ START_TOLERANCE = 2.0  # seconds; a recycled pid is off by hours
 
 BATCH_CWD = re.compile(
     r"""(?x)
-    ^ /(?:private/)? tmp (?:/|$)   # scratch cwd: a batch worker, never one of the user's tabs
+    ^ /(?:private/)? (?: tmp | var/folders/[^/]+/[^/]+/T ) (?:/|$)   # scratch cwd: a batch worker
     """)
 WRAPPED_PROMPT = re.compile(
     r"""(?x)
@@ -96,6 +102,12 @@ CLAUDE_PROC = re.compile(
     r"""(?x)
     (?: ^ | / ) claude (?: \s | $ )   # the CLI binary, not Claude.app helpers or claude-code-guide
     """)
+AGY_PROC = re.compile(
+    r"""(?x)
+    (?: ^ | / ) agy (?: \s | $ )   # the Antigravity CLI binary
+    """)
+USER_REQUEST = re.compile(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", re.DOTALL)
+UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 COMMAND_NAME = re.compile(
     r"""(?x)
     <command-name> \s* (?P<name> [^<]+? ) \s* </command-name>   # a slash-command invocation
@@ -118,6 +130,7 @@ class Session:
     last_ts: datetime
     verdict: str
     reason: str
+    kind: str = "claude"
 
     @property
     def one_shot(self) -> bool:
@@ -211,6 +224,86 @@ def claude_process_count() -> int:
     return n
 
 
+def agy_process_count() -> int:
+    n = 0
+    for ln in ps("command="):
+        if AGY_PROC.search(ln):
+            n += 1
+    return n
+
+
+def live_agy_sessions() -> dict[str, str]:
+    """conversationId -> 'live (presence lock)' for every agy session whose presence/*.lock is
+    currently flock'd by a running process (kernel releases flock on crash or reboot)."""
+    out: dict[str, str] = {}
+    for store in AGY_STORES:
+        presence_dir = store / "presence"
+        if not presence_dir.is_dir():
+            continue
+        for lock_file in presence_dir.glob("*.lock"):
+            if not UUID_RE.match(lock_file.stem):
+                continue
+            try:
+                with lock_file.open("r+") as fh:
+                    try:
+                        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        out[lock_file.stem] = "live (presence lock)"
+                    else:
+                        fcntl.flock(fh, fcntl.LOCK_UN)
+            except OSError:
+                continue
+    return out
+
+
+def _first_workspace(raw: str) -> str:
+    if not raw:
+        return ""
+    try:
+        uris = json.loads(raw)
+    except json.JSONDecodeError:
+        return ""
+    if not isinstance(uris, list):
+        return ""
+    for uri in uris:
+        if not isinstance(uri, str):
+            continue
+        parsed = urlparse(uri)
+        if parsed.scheme == "file" and parsed.path:
+            return unquote(parsed.path)
+        if uri.startswith("/"):
+            return uri
+    return ""
+
+
+def load_agy_summaries() -> dict[str, tuple[str, str, bool]]:
+    """conversation_id -> (title, workspace_cwd, is_subagent) from conversation_summaries.db."""
+    out: dict[str, tuple[str, str, bool]] = {}
+    for store in AGY_STORES:
+        db_path = store / "conversation_summaries.db"
+        if not db_path.exists():
+            continue
+        try:
+            conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=1.0)
+            try:
+                rows = conn.execute(
+                    "SELECT conversation_id, title, workspace_uris, "
+                    "parent_conversation_id, nesting_depth "
+                    "FROM conversation_summaries"
+                ).fetchall()
+            finally:
+                conn.close()
+        except (sqlite3.Error, OSError) as error:
+            print(f"WARNING: cannot read {db_path} ({error}); its agy sessions lose titles and "
+                  "workspaces, and subagents are judged as top-level sessions", file=sys.stderr)
+            continue
+        for cid, title, uris, parent_id, depth in rows:
+            if not cid:
+                continue
+            out[cid] = (title or "", _first_workspace(uris or ""), bool(parent_id) or bool(depth))
+    return out
+
+
 def message_text(rec: dict) -> tuple[str, bool]:
     """(text, has_tool_use) for a user/assistant record; tool results render as a marker."""
     content = rec.get("message", {}).get("content")
@@ -293,6 +386,58 @@ def parse(path: Path, store: str) -> Session | None:
                    when, verdict, reason)
 
 
+def parse_agy(path: Path, summaries: dict[str, tuple[str, str, bool]]) -> Session | None:
+    """One pass over an Antigravity transcript.jsonl: identity, title, human-prompt count, and
+    the judged verdict using the same state machine as Claude transcripts."""
+    session_id = path.parents[2].name
+    if not UUID_RE.match(session_id):
+        return None
+    title, cwd, is_subagent = summaries.get(session_id, ("", "", False))
+    if is_subagent:
+        return None
+    first_prompt = ""
+    n_prompts = 0
+    last_ts = ""
+    msgs: list[tuple[str, str, bool]] = []
+    try:
+        with path.open() as fh:
+            for line in fh:
+                try:
+                    rec = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                src = rec.get("source")
+                step_type = rec.get("type")
+                if src == "USER_EXPLICIT" and step_type == "USER_INPUT":
+                    raw = rec.get("content", "")
+                    if not isinstance(raw, str):
+                        continue
+                    m = USER_REQUEST.search(raw)
+                    text = (m.group(1) if m else raw).strip()
+                    last_ts = rec.get("created_at") or last_ts
+                    n_prompts += 1
+                    first_prompt = first_prompt or " ".join(text.split())
+                    msgs.append(("user", text, False))
+                elif src == "MODEL" and step_type == "PLANNER_RESPONSE":
+                    text = rec.get("content", "")
+                    if not isinstance(text, str):
+                        text = ""
+                    has_tool = bool(rec.get("tool_calls"))
+                    last_ts = rec.get("created_at") or last_ts
+                    msgs.append(("assistant", text, has_tool))
+                elif src == "MODEL" and step_type == "GENERIC":
+                    last_ts = rec.get("created_at") or last_ts
+                    msgs.append(("user", "<tool_result>", False))
+    except OSError:
+        return None
+    if not last_ts:
+        return None
+    verdict, reason = judge(msgs, n_prompts)
+    when = datetime.fromisoformat(last_ts.replace("Z", "+00:00")).astimezone()
+    return Session("agy", path, session_id, cwd, title, first_prompt.strip()[:80], n_prompts,
+                   when, verdict, reason, kind="agy")
+
+
 def inventory(days: float) -> list[Session]:
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)
     out = []
@@ -303,13 +448,24 @@ def inventory(days: float) -> list[Session]:
             s = parse(path, store)
             if s and s.last_ts >= cutoff and not BATCH_CWD.match(s.cwd):
                 out.append(s)
+    agy_summaries = load_agy_summaries()
+    for root in AGY_STORES:
+        brain = root / "brain"
+        if not brain.is_dir():
+            continue
+        for path in brain.glob("*/.system_generated/logs/transcript.jsonl"):
+            if path.stat().st_mtime < cutoff.timestamp():
+                continue
+            s = parse_agy(path, agy_summaries)
+            if s and s.last_ts >= cutoff and not BATCH_CWD.match(s.cwd):
+                out.append(s)
     out.sort(key=lambda s: s.last_ts, reverse=True)
     return out
 
 
 def resume_command(s: Session) -> list[str]:
     return [sys.executable, str(Path(__file__).with_name("resume-agent-session.py")),
-            "--kind", "claude", "--id", s.session_id, "--slug", s.slug, "--workspace", s.repo]
+            "--kind", s.kind, "--id", s.session_id, "--slug", s.slug, "--workspace", s.repo]
 
 
 def report(sessions: list[Session], live: dict[str, str], show_all: bool) -> list[Session]:
@@ -361,14 +517,20 @@ def main() -> int:
                     help="run resume-agent-session.py for every unfinished session, sequentially")
     a = ap.parse_args()
 
-    live = live_sessions()
+    live_claude = live_sessions()
+    live_agy = live_agy_sessions()
+    live = {**live_claude, **live_agy}
     sessions = inventory(a.days)
     to_resume = report(sessions, live, a.all)
-    unmatched = claude_process_count() - len(live)
+    unmatched = claude_process_count() - len(live_claude)
     if unmatched > 0:
         print(f"\nWARNING: {unmatched} claude process(es) have no trusted sessions/<pid>.json — "
               "an older claude, or a file this check rejected; a 'dead' verdict above may be "
               "wrong, so eyeball the tabs before resuming.")
+    unmatched_agy = agy_process_count() - len(live_agy)
+    if unmatched_agy > 0:
+        print(f"\nWARNING: {unmatched_agy} agy process(es) have no locked presence/<id>.lock — "
+              "a 'dead' agy verdict above may be wrong, so eyeball the tabs before resuming.")
     if not a.resume_unfinished:
         return 0
     failed = 0
