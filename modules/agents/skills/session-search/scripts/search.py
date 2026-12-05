@@ -223,7 +223,12 @@ def load_agy_summaries() -> dict[str, AgySummary]:
                 ).fetchall()
             finally:
                 conn.close()
-        except (sqlite3.Error, OSError):
+        except (sqlite3.Error, OSError) as error:
+            print(
+                f"warning: cannot read {db_path} ({error}); its agy sessions lose titles, "
+                "workspaces (so --project drops them) and subagent filtering",
+                file=sys.stderr,
+            )
             continue
         for cid, title, preview, modified, uris, parent_id, depth in rows:
             if not cid:

@@ -100,6 +100,17 @@ check_rc "unknown id refuses" 1 $?
 agy::resume >/dev/null 2>&1
 check_rc "missing argument refuses" 1 $?
 
+broken="$work/broken-agy"
+mkdir -p "$broken/brain/$unique_id/.system_generated/logs"
+cp "$agy_dir/brain/$unique_id/.system_generated/logs/transcript.jsonl" \
+  "$broken/brain/$unique_id/.system_generated/logs/"
+python3 -c 'import sqlite3, sys; sqlite3.connect(sys.argv[1]).execute("CREATE TABLE conversation_summaries (conversation_id TEXT)")' \
+  "$broken/conversation_summaries.db"
+broken_out="$(ANTIGRAVITY_HOME=$broken agy::resume aaaa1111 2>&1)"
+check_rc "unreadable summaries db refuses" 1 $?
+check "unreadable summaries db is named" 1 \
+  "$(print -r -- "$broken_out" | grep -c 'cannot read .*conversation_summaries.db')"
+
 if (( fails > 0 )); then
   print "$fails failure(s)"
   exit 1

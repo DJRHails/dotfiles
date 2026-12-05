@@ -200,3 +200,18 @@ def test_agy_artifacts_discovered_and_internal_dirs_skipped(tmp_path: Path, monk
     result = ss.build_result(files[0], matches, {}, summaries)
     assert result.display == "(agy artifact: plan.md)"
     assert ss._format_location(result) == f"File:     {conv_dir / 'plan.md'}"
+
+
+def test_unreadable_agy_summaries_db_warns(tmp_path: Path, monkeypatch, capsys) -> None:
+    agy_dir = tmp_path / "antigravity-cli"
+    agy_dir.mkdir()
+    conn = sqlite3.connect(agy_dir / "conversation_summaries.db")
+    conn.execute("CREATE TABLE conversation_summaries (conversation_id TEXT, title TEXT)")
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(ss, "ANTIGRAVITY_DIRS", [agy_dir])
+
+    assert ss.load_agy_summaries() == {}
+    err = capsys.readouterr().err
+    assert "conversation_summaries.db" in err
+    assert "no such column" in err

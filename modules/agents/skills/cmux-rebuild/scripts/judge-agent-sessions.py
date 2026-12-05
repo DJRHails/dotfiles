@@ -293,7 +293,9 @@ def load_agy_summaries() -> dict[str, tuple[str, str, bool]]:
                 ).fetchall()
             finally:
                 conn.close()
-        except (sqlite3.Error, OSError):
+        except (sqlite3.Error, OSError) as error:
+            print(f"WARNING: cannot read {db_path} ({error}); its agy sessions lose titles and "
+                  "workspaces, and subagents are judged as top-level sessions", file=sys.stderr)
             continue
         for cid, title, uris, parent_id, depth in rows:
             if not cid:

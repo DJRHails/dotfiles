@@ -65,8 +65,9 @@ def _load_summaries(agy_dirs: list[Path]) -> dict[str, tuple[str, bool]]:
                 ).fetchall()
             finally:
                 conn.close()
-        except (sqlite3.Error, OSError):
-            continue
+        except (sqlite3.Error, OSError) as error:
+            # Without the summaries a subagent would pass as resumable and the workspace is lost.
+            raise ValueError(f"cannot read {db_path}: {error}") from error
         for cid, uris, parent_id, depth in rows:
             if not cid:
                 continue
