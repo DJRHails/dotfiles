@@ -26,6 +26,11 @@ BANNED_VOCAB=(
   bolstered exemplifies valuable
   renowned esteemed acclaimed
   lift
+  # "harness" and "dynamic" stay in SKILL.md only: test harnesses and dynamic
+  # dispatch are everyday technical terms here.
+  utili[sz]e facilitate streamline empower
+  mosaic symphony labyrinth beacon cornerstone
+  holistic multifaceted transformative
 )
 
 BANNED_ATMOSPHERIC=(
@@ -54,6 +59,7 @@ FILLER_PHRASES=(
   "in order to" "due to the fact" "it is important to note"
   "at this point in time" "has the ability to"
   "in the event that" "for the purpose of"
+  "that being said" "let's unpack" "the journey doesn't end"
 )
 
 SYCOPHANTIC=(
@@ -282,6 +288,9 @@ for f in "${files[@]}"; do
     4 "bold lead-in bullets" "$f"
   # Threshold 2 allows the pair of YAML frontmatter delimiters.
   format_count thematic-break '^-{3,}$' 2 "horizontal rules" "$f"
+  # Arrows are left out: "38.6 → 45.8" is notation the caption rules recommend.
+  format_count unicode-decoration '[•▪►]|[\x{1D400}-\x{1D7FF}]' 0 \
+    "lines with Unicode bullets or maths-bold letters" "$f"
 done
 
 # --- 9. Superficial -ing phrases ---
