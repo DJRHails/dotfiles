@@ -13,8 +13,8 @@ across everything; only the cmux surfaces and mosh transports come and go.
 
 Code: `modules/zellij/` — `mosh-zellij.zsh` (`ssh::durable` picker + `zellij::resume`),
 `durable-remote.sh` (remote menu/preview/reap), `auto-attach.zsh` (attach + de-nest handoff).
-`claude::resume` / `pi::resume` (modules/claude, modules/pi aliases) resolve a session id to its
-transcript, cd to its recorded cwd, and route the owning config dir.
+`claude::resume` / `pi::resume` / `agy::resume` (modules/{claude,pi,agy}/aliases.zsh) resolve a
+session id to its transcript, cd to its recorded cwd, and route the owning config dir.
 
 **TMPDIR rule:** every local `zellij` invocation needs `TMPDIR=/tmp` — the socket dir follows
 TMPDIR, and a surface shell's macOS default (`/var/folders/…`) silently sees zero sessions. The
@@ -112,7 +112,8 @@ geometry, not scrollback), so it reads dead even when the attach worked. Don't c
 recover the WORK: judge each dead claude/pi conversation from its transcript and resume only the
 unfinished ones. Most died at rest on a completed answer.
 
-For claude sessions on the cmux host this is scripted, and the rebuild pass prints the report:
+For claude and antigravity (agy) sessions on the cmux host this is scripted, and the rebuild pass
+prints the report:
 
 ```bash
 python3 scripts/judge-agent-sessions.py [--days 2]          # UNFINISHED / LIVE / FINISHED + resume cmds
@@ -120,18 +121,20 @@ python3 scripts/judge-agent-sessions.py --resume-unfinished # resume every unfin
 python3 scripts/judge-agent-sessions.py --all               # also list one-shot workers and stubs
 ```
 
-It walks `~/.claude`, `~/.claude-ant` and `~/.agents` (`projects/*/*.jsonl`, skipping `subagents/`
-and `/tmp` cwds). Liveness comes from `~/.claude*/sessions/<pid>.json` — every running claude
-writes one with its pid, sessionId, cwd and busy/idle status — trusted only when the pid is alive
-AND its start time matches the file's, because a reboot recycles pids and a crash leaves files
-behind. The verdict is read off the last turn: `pending-tool` (tool call, no result), `mid-turn`
-(unanswered result or prompt), `asked` (ends on a question or hands you the next step) and
-`self-flagged` ("not pushed", "still needs", "could not create") are unfinished; the rest are
-`finished` or `stub`. Single-prompt sessions are one-shot workers: hidden when finished, listed
-but never auto-resumed when not (their cron re-runs them). The patterns are deliberately loose —
-a false positive costs one extra tab, a miss loses work — so read the reason column before
-`--resume-unfinished`. A warning names claude processes with no trusted session file (an older
-claude build); a "dead" verdict may then be wrong, so eyeball the tabs first.
+It walks `~/.claude`, `~/.claude-ant`, `~/.agents` (`projects/*/*.jsonl`, skipping `subagents/`
+and `/tmp` cwds), and `~/.gemini/antigravity*` (`brain/*/.system_generated/logs/transcript.jsonl`,
+reading titles, workspaces, and subagent flags from `conversation_summaries.db`). Liveness for
+claude comes from `~/.claude*/sessions/<pid>.json` — trusted only when the pid is alive AND its
+start time matches the file's — and for agy from `fcntl.flock` on
+`~/.gemini/antigravity*/presence/<id>.lock` (kernel-released on crash or reboot). The verdict is
+read off the last turn: `pending-tool` (tool call, no result), `mid-turn` (unanswered result or
+prompt), `asked` (ends on a question or hands you the next step) and `self-flagged` ("not pushed",
+"still needs", "could not create") are unfinished; the rest are `finished` or `stub`. Single-prompt
+sessions are one-shot workers: hidden when finished, listed but never auto-resumed when not (their
+cron re-runs them). The patterns are deliberately loose — a false positive costs one extra tab, a
+miss loses work — so read the reason column before `--resume-unfinished`. A warning names claude or
+agy processes with no trusted liveness file; a "dead" verdict may then be wrong, so eyeball the
+tabs first.
 
 pi sessions, and agents on remote hosts, still take the manual path:
 
@@ -170,6 +173,8 @@ pi sessions, and agents on remote hosts, still take the manual path:
        --slug wall-fixes --workspace sharetrawl --host taffy        # remote
    python3 scripts/resume-agent-session.py --kind claude --id 375fda41 \
        --slug submodule-token --workspace hails.info                # local
+   python3 scripts/resume-agent-session.py --kind agy --id 361816cd \
+       --slug hacked-essay --workspace hails.info                   # local agy
    ```
 
    Local: sends `<kind>::resume <id>` into a fresh surface. Remote: declares the resume in a

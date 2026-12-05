@@ -98,6 +98,11 @@ repos:
         entry: zsh -f tests/claude-resume.test.zsh
         language: system
         pass_filenames: false
+      - id: agy-resume-tests
+        name: agy::resume resolution suite
+        entry: zsh -f tests/agy-resume.test.zsh
+        language: system
+        pass_filenames: false
       - id: session-resume-tests
         name: Claude/Codex native session conversion suite
         entry: python3 tests/session-resume.test.py
