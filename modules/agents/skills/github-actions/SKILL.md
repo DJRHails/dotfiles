@@ -38,7 +38,9 @@ Stay on GitHub-hosted runners only with a comment on the job saying why: the job
 code, holds a publishing credential (a PyPI token, even short-lived OIDC), needs macOS or Windows,
 or produces output pinned to the runner image. Never write secrets to `$HOME`, which persists across
 jobs and repos on the pool: write them under `$RUNNER_TEMP` and pass them in through `env:` rather
-than interpolating `${{ secrets.X }}` into a script.
+than interpolating `${{ secrets.X }}` into a script. The pool has no sudo and no `uv`, `go`, `pipx`,
+`cargo`, `bun` or `actionlint`, so provision tools in the workflow: a SHA-pinned `setup-*` action,
+`uvx <tool>@<version>`, or a pinned binary in `$RUNNER_TEMP/bin` checked against a recorded sha256.
 
 `fatal: could not read Username for 'https://github.com'` on an unauthenticated fetch is GitHub
 throttling the pool's shared IP, not a lost credential: re-run it, since the pool's credential
