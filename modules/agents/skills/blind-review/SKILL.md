@@ -90,8 +90,10 @@ as what its props and alt text say.
 > Review it as an intelligent general reader who found it on the web. Report:
 > 1. One honest paragraph of gut reaction: did it hold you, and where did attention dip?
 > 2. The essay's central claim in one sentence (if you can't tell, that's a finding).
->    Then stop at the end of the third paragraph: could you already say what the essay
->    is about and why it matters? If not, name the context you were missing.
+>    Then judge the first three paragraphs alone, setting aside what you learned later:
+>    do they say what the essay is about and why it matters? You know the ending now,
+>    so the answer drifts towards yes; quote the sentence that does the job, and if
+>    none does, name the context a reader would be missing.
 > 3. The moments that worked best and why (quote them).
 > 4. Where you got lost, bored, unconvinced or confused — quote it, say what happened
 >    in your head.
@@ -136,7 +138,7 @@ as what its props and alt text say.
 >   or how". Flag sentences that open on a subordinate clause, a hedge or a passive
 >   and make the reader wait for the subject. This one waits 23 words: "Despite the
 >   confidence intervals allowing for any of the values within the shaded zone to be
->   likely if Pangram scored the full set, it does seems likely that Pangram is
+>   likely if Pangram scored the full set, it does seem likely that Pangram is
 >   under-reporting."
 > - Purpose before method. Flag any method step (a setting, a threshold, a choice)
 >   given without its reason. "I calibrated Isogram to a false-positive rate under 1
