@@ -42,6 +42,8 @@ Write like you speak.
 9. **Subject = focus** — Make the thing you care about the subject of the main clause. "The model achieves 95% accuracy" not "95% accuracy is achieved by the model."
 10. **Parallelism in lists** — Sibling items must match in grammar, capitalisation, and structure. If the first item is an imperative verb, every item is an imperative verb.
 11. **Algorithms don't try, think, or want** — Attribute intentions to researchers, not methods. "Our model tries to learn X" → "We train the model to learn X." Sloppy attribution undermines interpretability and fairness claims.
+12. **Subject, then thing, then why** — The working sentence is "SUBJECT did THING, then why, when or how". Don't make the reader wait through a clause, a hedge or a passive for the subject: "Despite the confidence intervals allowing for any of the values within the shaded zone to be likely if Pangram scored the full set, it does seem likely that Pangram is under-reporting" makes them wait 23 words.
+13. **Purpose before method** — Give the reason for a setting, threshold or choice where you state it. "I calibrated Isogram to a false-positive rate under 1 in 1,000" → "I wanted Isogram to X because Y, so I calibrated it to…".
 
 ## Common Issues to Fix
 
@@ -59,8 +61,13 @@ Write like you speak.
 - **Scare quotes**: Do not use quotation marks to smuggle imprecise words in. If a term needs scare quotes, find a precise term instead. Quoting a word someone actually said is reported speech, not a scare quote: `He called it "wasteful", I called it "cheap"` stays.
 - **Unnecessary sentences**: Ask of every sentence: "Is this necessary? Can I phrase this more simply?" Cut sentences that add no information.
 - **"Etc." and "and so on"**: Be exhaustive or pick representative examples. Trailing off signals lazy thinking.
-- **Number threshold**: Write whole numbers below ten as words; use numerals for 10 and above. Be consistent throughout the document.
+- **Number threshold** (AP style): Write whole numbers below ten as words; use numerals for 10 and above. Be consistent throughout the document.
+  - Spell out any number that opens a sentence ("Sixteen yeses"), or recast the sentence.
+  - Use numerals even below ten for percentages (4%), ages, money, dates, and scores or ratios ("3 out of 30", "93/100").
 - **Vague praise**: "interesting", "fascinating", "groundbreaking" — without argument, these are empty. Explain *why* a result matters: first result, best performance, or new knowledge.
+- **One term per thing**: Pick one word for each key thing and role and keep it. Elegant variation ("case", "transcript", "conversation", "alert" for one unit) makes the reader wonder whether they differ. If two words do mean different things, say how. Define a key term lightly on first use: an inline gloss, an apposition or a visual cue, not a paragraph.
+- **Context hidden in footnotes**: Footnotes hold sources, method detail and asides. Anything the reader needs to follow the argument (the context, the reason, a definition) goes in the body.
+- **Rhetorical asides that invite the wrong answer**: "(What other sense matters?)" — a reader may answer: the common-sense one. If the question has an obvious reply that cuts against you, make the argument instead.
 
 ## AI Writing Patterns to Avoid
 
@@ -277,6 +284,7 @@ Every caption should answer three questions in order: *what am I looking at*, *h
 - Write in the first person, and when the piece needs a fool, be the fool. The warmth-towards-fallibility rule points inward first: the person who never looked up the price because facts might prove him wrong is the author, and a reader forgives a lesson from someone who has already confessed to the crime.
 - Open on a scene you were in, not on the topic. A bathroom light seen from the stairs; a Californian bin labelled LANDFILL. The scene carries the emotional weight of the argument, and the numbers come after it.
 - Show the arithmetic. Put the inputs, the formula and the result on the page as plain lines (`10p × 0.25 × 365`; `4 W × 8760 h / 1000 = 35 kWh`), link the source of every input, then land the answer in one short sentence ("A far cry from the fines."). A reader who can check the sum trusts the claim built on it; a reader handed only the result is being asked for faith. The two-calculation shape works well: the wrong sum as it was done at the time, then the honest one.
+- After the scene, say early what the piece is about and why it matters: by the end of the third paragraph a reader should know the mission and what is at stake. Specialist context the reader lacks goes here, briefly, not later or in a footnote.
 - Reframe — take a familiar experience and make the reader see it differently. The reader should take pleasure in the shift in perspective.
 - Write with genuine warmth towards human fallibility. Do not be cynical. Find contradictions and confusion endearing rather than contemptible. Make the reader feel understood rather than judged.
 - Prefer unfolding cadence to drumbeat cadence. Let a paragraph develop an idea, turn it once, then land it. Avoid stacks of short verdict sentences unless you need a deliberate jolt. In blog pieces a paragraph is one to three sentences; the three-sentence minimum belongs to papers.
