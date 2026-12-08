@@ -14,6 +14,8 @@ A reviewer handed your hypothesis tends to return it confirmed.
 
 1. **Find the target.** Resolve the file (e.g. `src/content/writing/<slug>/index.mdx`).
    Note whether it has uncommitted edits; reviewers read the working copy, so say so.
+   If it reports research, find the repo or data it came from (the essay's footnotes,
+   a submodule, a sibling checkout) for the sceptic's `<SOURCE>`.
    Don't read the draft closely yourself before spawning — that's what anchors briefs.
 2. **Find the rendered page.** A reviewer who reads only the source sees component
    tags where the figures are, footnotes out of place, and the author's private
@@ -48,8 +50,12 @@ default, not a rule.
 
 ## Reviewer briefs
 
-Substitute `<URL>` (the rendered page), `<FILE>` (absolute source path) and `<OUT>`
-(absolute scratchpad path). Every brief ends with: *Write the full review to
+Substitute `<URL>` (the rendered page), `<FILE>` (absolute source path), `<OUT>`
+(absolute scratchpad path) and, for the sceptic only, `<SOURCE>` (the research repo
+or data the essay reports from, if any; drop the bracketed sentence when there is
+none). Checking facts against their source is not the anchoring this skill avoids;
+the cold reader and line editor still never see it. Every brief ends with: *Write the
+full review to
 `<OUT>/review-<lens>.md` and reply with a ≤15-line summary plus the path.*
 
 Every brief also carries this paragraph on how to view the page, since a fresh agent
@@ -84,13 +90,25 @@ as what its props and alt text say.
 > Review it as an intelligent general reader who found it on the web. Report:
 > 1. One honest paragraph of gut reaction: did it hold you, and where did attention dip?
 > 2. The essay's central claim in one sentence (if you can't tell, that's a finding).
+>    Then stop at the end of the third paragraph: could you already say what the essay
+>    is about and why it matters? If not, name the context you were missing.
 > 3. The moments that worked best and why (quote them).
 > 4. Where you got lost, bored, unconvinced or confused — quote it, say what happened
 >    in your head.
-> 5. Does the ending land? Does the title pay off?
-> 6. Each figure and image: did you understand it without help, and did it earn its
+> 5. The premise. After the first example, did you believe the problem it shows is a
+>    problem, or did you think "so what?" Where does the essay say what the problem
+>    costs, and did that come early enough?
+> 6. Every place you went back to re-read: quote it and say what sent you back (a
+>    referent you couldn't place, a number you had to recompute, a term that shifted).
+> 7. Retell each example in two sentences: who did what, with what, and what came of
+>    it. Name anything you had to guess.
+> 8. Which footnotes held something you needed in the main text: context, a reason,
+>    a definition? Quote them.
+> 9. Which section felt rushed for how much it matters, and which dragged?
+> 10. Does the ending land? Does the title pay off?
+> 11. Each figure and image: did you understand it without help, and did it earn its
 >    place where it sits?
-> 7. The three changes that would most improve it, ranked.
+> 12. The three changes that would most improve it, ranked.
 
 ### Line editor
 
@@ -103,12 +121,32 @@ as what its props and alt text say.
 > Preserve the author's voice: don't flatten wry punctuation or tone. Square brackets
 > and MDX comments mark the author's own TODOs — note them briefly, don't review them.
 >
+> **Term inventory.** Before the line edit, read the whole draft once for the names it
+> gives its key things and roles (the unit being counted, who does what, the method's
+> settings). For each, list every word the draft uses for it and where. For each set
+> of variants, say what distinction you think the author intends. If you can find
+> none, recommend one word and unify on it. If a term the argument rests on is never
+> defined, or is used before its definition, quote the first use and propose the
+> lightest fix: an inline gloss, an apposition, or a visual cue (a styled term, a
+> label in a figure) rather than a paragraph of definition.
+>
 > Report, with exact quotes and a concrete rewrite for each:
 > - Sentences that are unclear, overlong, or trip when read aloud
+> - Subject first. The basic working sentence is "SUBJECT did THING, then why, when
+>   or how". Flag sentences that open on a subordinate clause, a hedge or a passive
+>   and make the reader wait for the subject. This one waits 23 words: "Despite the
+>   confidence intervals allowing for any of the values within the shaded zone to be
+>   likely if Pangram scored the full set, it does seems likely that Pangram is
+>   under-reporting."
+> - Purpose before method. Flag any method step (a setting, a threshold, a choice)
+>   given without its reason. "I calibrated Isogram to a false-positive rate under 1
+>   in 1,000" reads better as "I wanted X because Y, so I calibrated Isogram to…".
 > - Banned vocabulary and AI-sounding patterns per the guide
 > - Vague "this", wrong-signal conjunctions, passives that hurt
 > - Redundancy and cuttable words
 > - Paragraph flow: transitions that don't connect, sections that repeat
+> - Footnotes that carry context, motivation or a definition the body depends on.
+>   Say what to move up and where.
 > - Caption and link-anchor problems per the guide
 > - Anything that renders wrongly: broken lists, stray markup, prices set as maths,
 >   a footnote that swallowed a paragraph
@@ -120,7 +158,9 @@ as what its props and alt text say.
 > rendered page at `<URL>` as described below, then read the source `<FILE>` in full;
 > you may read the components or data it imports to check that each figure shows what
 > the prose says it shows. Do NOT read git history or other essays. Do not edit files.
-> You may use web search to check factual claims.
+> You may use web search to check factual claims. [If the essay reports research from
+> a repo: The research behind it lives in `<SOURCE>`. Check each reported number
+> against it, and look for caveats or later results there that the essay leaves out.]
 >
 > Report:
 > 1. Each checkable claim: verified / wrong (with correction and source) /
@@ -129,9 +169,13 @@ as what its props and alt text say.
 >    doesn't carry the claim's strength — small-N data dressed as a finding,
 >    cherry-picking, causation from correlation, prose that doesn't match the figures,
 >    numbers that don't add up or switch units.
+>    Quote each step of the argument that relies on knowledge the essay never gives
+>    the reader, and say what's missing.
 > 3. The strongest objection a hostile but fair reader would raise, and whether the
 >    piece pre-empts it.
-> 4. Anything that could read as unfair or mean to a real person named in it.
+> 4. Each rhetorical question or quip: answer it as that hostile reader would. Flag
+>    any whose obvious answer undercuts the essay.
+> 5. Anything that could read as unfair or mean to a real person named in it.
 
 ## Notes
 
