@@ -54,7 +54,7 @@ Write like you speak.
 - **Long sentences**: Split sentences over 40 words. Long sentences with simple words are fine; long sentences packed with dense content should be split. One sentence, one idea.
 - **Repeated words**: Watch for repeated "twist", "however", etc. in the same section. Do not repeat similar-sounding words in the same sentence.
 - **Vague 'this'**: Always clarify what "this" refers to
-- **Filler phrases**: "In order to" -> "To"; "Due to the fact that" -> "Because"; "It is important to note that" / "It's worth noting" -> cut entirely; "Note that" / "Observe that" -> cut, just state the observation; "Try to X" -> "X"
+- **Filler phrases**: "In order to" -> "To"; "Due to the fact that" -> "Because"; "It is important to note that" / "It's worth noting" -> cut entirely; "Note that" / "Observe that" -> cut, just state the observation; "Try to X" -> "X"; "That being said", "Let's unpack this", "The journey doesn't end here" -> cut
 - **Excessive hedging**: "It could potentially possibly be argued that X might have some effect" -> "X may affect Y". Limit "may" and "can" — hedge words should almost always be dropped. Either commit to the claim or cut it. Specific AI hedge phrases to strip: "arguably", "it could be said", "in many ways", "to some extent".
 - **Sycophantic tone**: "Great question!", "You're absolutely right!", "I hope this helps!" -- chatbot residue; delete on sight
 - **Bare comparatives**: "improves performance", "is more efficient" — compared to what? Always specify both sides of a comparison.
@@ -141,6 +141,9 @@ The list is not a rule about register. A word being overused by a model does not
 | `resonate with`, `encompassing` | AI abstraction verbs |
 | `indelible mark`, `deeply rooted`, `focal point`, `turning point` | Significance puffery nouns |
 | `setting the stage for`, `reflects broader` | Narrative glue implying a causal claim you have not made |
+| `utilise`, `facilitate`, `streamline`, `empower`, `unlock`, `harness` (figurative) | Inflated verbs; say use, help, simplify, let, run. A test harness is fine |
+| `mosaic`, `symphony`, `labyrinth`, `beacon`, `cornerstone` (figurative) | The "tapestry" family of grand nouns |
+| `holistic`, `multifaceted`, `transformative`, `dynamic` (as praise) | Corporate-inflation adjectives |
 | `lift` (as a multiplier) | "a 10x lift", "a 0.2x lift" — growth-marketing noun for a ratio; give the before and after numbers instead. A 0.2x lift is a fall. The literal lift to the third floor is fine |
 
 ### Banned Atmospheric Words
@@ -160,6 +163,11 @@ The list is not a rule about register. A word being overused by a model does not
 - **Synonym cycling** — calling the same thing "the protagonist", "the main character", "the central figure", "the hero" across consecutive sentences. Pick one name and stick with it.
 - **False ranges** — "from X to Y, from A to B" where X/Y aren't on a meaningful scale. "From the Big Bang to dark matter" is not a range.
 - **Takeaway announcements** — "The number worth carrying is X", "The thing to remember is Y", "What matters here is Z", "The interesting part is...", "The important part is...", "The real story is...", "The key insight is...", "The key takeaway is...", and "This is the number/part/bit/thing that...". A label pasted on a fact, telling the reader which bit to be impressed by before they have seen it. If the fact is striking, it lands unannounced; if it needs the label, it is not striking. Cut the frame and state the fact. Watch for it clustering: the tic repeats across a document once it appears, and every instance reads as the same voice-over. Essay register only — an abstract's contribution sentence ("Our key insight is that X") is doing the work the section exists for, not pasting a label on it.
+- **Hedge-and-reassure** — stacked qualifiers followed by a pat on the head: "While results may vary depending on your situation, the good news is that…". The hedge protects the writer, the reassurance comforts a reader nobody asked about. Make the claim, or name the condition it depends on.
+- **False concession** — "While some argue X, others contend Y; the truth likely lies somewhere in between." It performs fairness and says nothing. Pick a side, or say exactly what the disagreement turns on.
+- **Aphoristic closure** — a paragraph or piece that ends on a kicker with "the shape of wisdom without its friction" (Vollmer): "Change is the only constant", "In the end, it was never about the light bulb." If the last line would fit on a mug, cut it and end on the last concrete thing.
+- **Universal "we" drift** — sliding from "I" to a "we" that speaks for all of humanity ("we all crave connection", "our relationship with technology"). The author's register is first person singular; "we" claims an agreement the piece hasn't earned. Keep "we" for the author and co-workers, or the author and reader working through a sum together.
+- **Five paragraphs at any length** — opening, three body points, recap, flagged with "First… Second… Finally…" whether the piece runs to 300 words or 3,000. Let the argument set the number of sections, and let the order carry the sequence without numbered signposts.
 
 ### Content Inflation Patterns
 
@@ -181,10 +189,17 @@ Layout gives a draft away faster than vocabulary does, because it survives editi
 - **Thematic breaks between every section** — a `---` rule under each heading. Delete them; the heading is the break.
 - **Curly quotes and apostrophes** — “ ” ’ mixed in with straight ones. Weak on its own (Word, macOS and Chicago style all produce them, and Claude and Gemini typically do not), but inconsistent pairs inside one document mean pasted output.
 - **Tables for things that are not tabular** — two-column tables holding prose, or a table where a list would do.
+- **Unicode decoration** — `→` standing in for a verb in running prose ("tokens → embeddings → logits"), `•` or `▪` typed as bullets, 𝐦𝐚𝐭𝐡𝐬-𝐛𝐨𝐥𝐝 letters standing in for markdown bold. Write the verb, use markdown lists, use `**`. An arrow between two numbers (38.6 → 45.8) is notation and stays.
+
+### Claude's own fingerprints
+
+Drafting happens in Claude, so its tells matter more here than the house-wide list. Asked to describe them (Vollmer, 2026), Claude named longer multi-clause sentences, heavier hedging ("While this may vary…"), and first-person self-reference. The source is a model describing itself, with nothing measured behind it, so treat this as a checklist and not a finding. The em dash note above is the measured one.
 
 ### Not a tell — do not "fix" these
 
 Over-correction has a cost: stripping these makes prose *more* machine-like, and accusing a person of AI on this evidence is simply wrong.
+
+Tells count in clusters, never one at a time. Vollmer's field check flags a passage only when three or more distinct markers turn up within a few hundred words.
 
 - **Perfect grammar**, and **fancy, academic or formal prose**. The vocabulary list is specific words, not a register.
 - **Bland or robotic-sounding prose** — that is a genre, not a fingerprint. LLM output actually skews positive and verbose.
@@ -322,7 +337,7 @@ This guide contains internal tensions. "Theme or rheme" is jargon in a guide tha
 
 Style guides are heuristics, not laws. Break any rule when following it would make the writing worse — Orwell's sixth rule applies to the whole document. The point is awareness: know when you're breaking a rule and why.
 
-When editing AI-generated or AI-assisted text, do a final pass: ask "What still reads as obviously machine-generated?" Fix those tells, then check once more.
+When editing AI-generated or AI-assisted text, do a final pass: ask "What still reads as obviously machine-generated?" Fix those tells, then check once more. The strongest single fix is a specificity rewrite: swap each abstraction for the name, place, date or number it stands for. Vollmer's version: "be specific, be strange, be where you actually are."
 
 When editing, protect informality and personality — but nothing else. Do not:
 
@@ -363,6 +378,7 @@ Run all three before the manual editing pass; treat hits as candidates to review
 ## References
 
 - [Wikipedia: Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing) — catalogue of AI text patterns, maintained by WikiProject AI Cleanup. Actively edited; last pulled into this guide 28 August 2026. Refetch before trusting the era breakdown — the live tells turn over every few months, and the page keeps a "Historical indicators" section for signals that have aged out (didactic "it's important to note" disclaimers, "In conclusion" section summaries, "as an AI language model", abrupt cut-offs). Those stay banned here on style grounds; their *absence* proves nothing.
+- [I asked the machine to tell on itself](https://matthewvollmer.substack.com/p/i-asked-the-machine-to-tell-on-itself) (Matthew Vollmer) — a field guide of AI tells that Claude wrote about itself, sorted into lexical, syntactic, rhetorical, tonal and formatting tells, with notes on poetry, fiction, student essays and email, plus the limits of detection. Pulled in 30 November 2026. Read it as a checklist, not as evidence: the guide is a model's self-report.
 - [LLM cliché highlighter](https://tools.simonwillison.net/llm-cliche-highlighter) (Simon Willison) — paste or load a URL, highlights matched clichés in context with per-pattern toggles and counts. Runs client-side. Complements `prose-lint.sh` for text you did not write.
 - [The load-bearing vocabulary of Claude](https://louisabraham.github.io/load-bearing/) (Louis Abraham) — cluster analysis of GitHub PR text, refreshed daily, tracking which words are becoming characteristic over time. The empirical counterpart to the hand-curated list above; useful for spotting new tells before a style guide catches them.
 - [Shomir Wilson: Guide for Scholarly Writing](https://shomir.net/scholarly_writing.html) — detailed academic writing guide covering language, figures, citations, and LaTeX
