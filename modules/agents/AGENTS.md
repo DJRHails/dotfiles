@@ -135,6 +135,27 @@ comes from disk until you edit the function.
   threaded or multi-process run with the env var.
 - Cache only successful answers; never cache an error, a 429 or a transient failure.
 
+### Route paid model calls by cost: OpenRouter last
+
+OpenRouter reaches almost every model behind one key, which makes it the reflexive choice. It is
+rarely the cheapest: its credit is a capped, prepaid balance, and most of its models are also
+served directly or by a cheaper host. Before sending a call through it, look for a cheaper
+route to the same model, in this order:
+
+1. **A plan the session already holds**, with no per-token bill: an in-session subagent for
+   Claude (see "Judge in-session with subagents"), or a plan-backed key.
+2. **The vendor's own API**: OpenAI direct over OpenRouter's `openai/…`, Google's API over
+   `google/…`, and so on.
+3. **A cheaper host for open-weights models** (GLM, Kimi, DeepSeek, Qwen, Gemma), at that
+   host's batch tier when latency does not matter.
+4. **OpenRouter**, only when none of these serves the model, or when the task needs OpenRouter
+   itself (its catalogue, its cross-provider routing).
+
+The personal notes list the routes this set-up has. Check the env for their keys before reaching
+for OpenRouter, and name each model's route in the plan or cost quote. When a project's provider
+registry sends every non-Claude model to OpenRouter by default, add a direct backend for the
+models you need rather than following the default, or flag the registry if that is out of scope.
+
 
 
 ## Development
