@@ -301,3 +301,8 @@ def test_survey_masks_private_fields_and_never_prints_responses():
 )
 def test_robots_verdict(robots, barred):
     assert survey.robots_verdict(robots).startswith("BARS US") is barred
+
+
+def test_terms_stated_in_robots_comments_are_reported():
+    text = "# - No agentic AI using our content\n# Sitemaps\nUser-agent: *\nDisallow: /scraping"
+    assert survey.stated_terms(text) == ["- No agentic AI using our content"]

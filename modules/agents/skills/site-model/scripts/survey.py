@@ -38,6 +38,12 @@ AGENT_GUIDES = (
 )
 USER_AGENT = "Mozilla/5.0 (compatible; site-survey)"
 OUR_NAMES = ("claude-code", "claude-user")  # user-requested fetches; ClaudeBot is the crawler
+STATED_TERMS = re.compile(
+    r"""(?ix)
+    \b (?: scrap(?:e|er|ing) | automated | agentic | rag
+        | data [ ] min(?:e|ing) | retrieval-augmented | robots [ ] or [ ] other ) \b
+    """
+)
 BROWSER_TIMEOUT_S = 45
 NOISE = re.compile(
     r"""(?ix)
@@ -206,9 +212,16 @@ async def plain_http(url: str, calls: list[dict[str, Any]]) -> tuple[list[str], 
         call["plain_http"] = answer.status_code if answer else "no answer"
     rules = robots.text if robots and robots.status_code == 200 else ""
     findings.append(f"robots.txt {robots_verdict(rules) if rules else 'could not be read'}")
+    findings += [f"robots.txt STATES TERMS, read them: {t}" for t in stated_terms(rules)]
     lines = rules.splitlines()
     keep = [x for x in lines if re.match(r"(?i)\s*(user-agent|disallow|crawl-delay|sitemap|#)", x)]
     return findings, keep[:40]
+
+
+def stated_terms(text: str) -> list[str]:
+    """Comments about automated use. A site can forbid it in words while its rules allow the path."""
+    comments = [line.strip("# ") for line in text.splitlines() if line.lstrip().startswith("#")]
+    return [comment for comment in comments if STATED_TERMS.search(comment)][:5]
 
 
 def robots_verdict(text: str) -> str:
