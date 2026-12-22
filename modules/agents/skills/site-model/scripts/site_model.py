@@ -130,7 +130,10 @@ def commands(source: str) -> list[Command]:
             continue
         for decorator in node.decorator_list:
             if isinstance(decorator, ast.Call) and ast.unparse(decorator.func) == "app.command":
-                explicit = [ast.literal_eval(a) for a in decorator.args[:1]]
+                given = decorator.args[:1] + [
+                    k.value for k in decorator.keywords if k.arg == "name"
+                ]
+                explicit = [ast.literal_eval(value) for value in given]
                 name = explicit[0] if explicit else node.name.replace("_", "-")
                 names = {a.arg for a in node.args.args + node.args.kwonlyargs}
                 found.append(Command(name, "yes" in names))
@@ -167,6 +170,8 @@ def lint_cases(found: list[Command], cases: list[dict]) -> list[str]:
             problems.append(f"case {case['args']} would change the site; cases must only read")
         if not case.get("expect"):
             problems.append(f"case {case['args']} expects nothing, so it can't fail usefully")
+        elif not isinstance(case["expect"], list):
+            problems.append(f"case {case['args']}: `expect` must be a list of texts")
     return problems
 
 
@@ -181,10 +186,14 @@ def lint(folder: Path) -> list[str]:
         problems = lint_model((folder / "model.md").read_text()) + lint_cases(found, cases)
     except (SyntaxError, ValueError, KeyError, IndexError, TypeError) as error:
         return [f"site.py or cases.json can't be read: {type(error).__name__}: {error}"]
-    if shutil.which("gitleaks"):
-        scan = ["gitleaks", "dir", str(folder), "--redact", "--no-banner"]
-        if subprocess.run(scan, check=False, capture_output=True).returncode:
-            problems.append(f"gitleaks found a secret; see `gitleaks dir {folder} --redact -v`")
+    for path in sorted(folder.iterdir()):
+        if path.name not in (*FILES, "__pycache__", ".DS_Store"):
+            problems.append(f"{path.name} would not be published; keep everything in {FILES}")
+    if not shutil.which("gitleaks"):
+        return [*problems, "gitleaks is not installed, so secrets can't be ruled out; install it"]
+    scan = ["gitleaks", "dir", str(folder), "--redact", "--no-banner"]
+    if subprocess.run(scan, check=False, capture_output=True).returncode:
+        problems.append(f"gitleaks found a secret; see `gitleaks dir {folder} --redact -v`")
     return problems
 
 
@@ -266,7 +275,8 @@ def list_models() -> None:
         typer.echo(f"{path.parent.name}: {names}")
 
 
-@app.command(context_settings={"allow_extra_args": True, "ignore_unknown_options": True})
+# Parsing stops at the domain, so `--help` and `--` after it reach the site's own command.
+@app.command(context_settings={"allow_extra_args": True, "allow_interspersed_args": False})
 def run(ctx: typer.Context, target: str, draft: bool = False) -> None:
     """Run one of a site's commands. `--draft` before the domain uses the draft copy."""
     folder = draft_of(target) if draft else locate(sync(), target)
@@ -320,9 +330,11 @@ def publish(target: str, message: str = typer.Option(..., "-m", help="What chang
     marker = home("drafts") / f".{name}.base"
     sync(force=True)
     store = home("store")
-    changed = sh(
-        "git", "diff", "--stat", marker.read_text(), "origin/main", "--", f"sites/{name}", cwd=store
-    )
+    # Pinned, because another process may move origin/main while the cases run. Branching from the
+    # commit compared here makes a clash fail to merge instead of overwriting the other change.
+    tip = sh("git", "rev-parse", "origin/main", cwd=store)
+    base = marker.read_text().strip()
+    changed = sh("git", "diff", "--stat", base, tip, "--", f"sites/{name}", cwd=store)
     if changed:
         raise fail(
             f"{name} was updated by someone else after you started:\n{changed}\n"
@@ -333,7 +345,7 @@ def publish(target: str, message: str = typer.Option(..., "-m", help="What chang
     branch = f"site-{name}-{datetime.now(UTC):%Y%m%d%H%M%S}"
     with tempfile.TemporaryDirectory() as scratch:
         tree = Path(scratch) / "tree"
-        sh("git", "worktree", "add", "-q", "-b", branch, tree, "origin/main", cwd=store)
+        sh("git", "worktree", "add", "-q", "--no-track", "-b", branch, tree, tip, cwd=store)
         try:
             for file in FILES:
                 (tree / "sites" / name).mkdir(parents=True, exist_ok=True)
