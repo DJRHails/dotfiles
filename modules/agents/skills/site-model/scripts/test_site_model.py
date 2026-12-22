@@ -311,6 +311,21 @@ def test_barred_as(robots, barred):
     assert bool(survey.barred_as(robots, "https://example.com/search?q=cats")) is barred
 
 
+@pytest.mark.parametrize(
+    ("rule", "path", "barred"),
+    [
+        ("/caf%C3%A9", "/café", True),
+        ("/café", "/caf%c3%a9", True),
+        ("/private", "/%70rivate", True),
+        ("/private", "/open/../private", True),
+        ("/a/b", "/a%2Fb", False),
+    ],
+)
+def test_barred_as_compares_paths_as_requested(rule, path, barred):
+    robots = f"User-agent: *\nDisallow: {rule}"
+    assert bool(survey.barred_as(robots, f"https://example.com{path}")) is barred
+
+
 @pytest.fixture
 def requested(monkeypatch) -> list[str]:
     """Paths asked of a fake site whose robots.txt bars /private and /api/."""
@@ -359,6 +374,7 @@ def test_survey_does_not_retry_barred_requests(requested, monkeypatch, capsys):
     ("status", "text", "expected"),
     [
         (200, "", ("", "")),
+        (200, "\ufeffUser-agent: *", ("User-agent: *", "")),
         (404, "nope", ("", "does not exist, so it bars nothing")),
         (503, "busy", ("", "could not be read (HTTP 503)")),
     ],

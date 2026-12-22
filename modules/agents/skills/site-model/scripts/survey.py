@@ -25,7 +25,7 @@ import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qsl, urljoin, urlsplit
+from urllib.parse import parse_qsl, quote, urljoin, urlsplit
 
 import httpx
 import typer
@@ -236,7 +236,7 @@ def read_robots(url: str) -> tuple[str, str]:
     except httpx.HTTPError as error:
         return "", f"could not be read ({type(error).__name__})"
     if answer.status_code == 200:
-        return answer.text, ""
+        return answer.text.removeprefix("\ufeff"), ""  # a byte-order mark would hide line one
     if answer.status_code in (404, 410):
         return "", "does not exist, so it bars nothing"
     return "", f"could not be read (HTTP {answer.status_code})"
@@ -257,6 +257,17 @@ def robots_groups(text: str) -> list[tuple[set[str], list[tuple[str, str]]]]:
     return groups
 
 
+def same_encoding(path: str) -> str:
+    """The path with one spelling per character, so `/%70rivate` and `/private` compare equal."""
+
+    def spell(match: re.Match[str]) -> str:
+        character = chr(int(match["hex"], 16))
+        plain = character.isascii() and (character.isalnum() or character in "-._~")
+        return character if plain else match[0].upper()
+
+    return re.sub(r"%(?P<hex>[0-9A-Fa-f]{2})", spell, quote(path, safe="%/:?#[]@!$&'()*+,;="))
+
+
 def rule_matches(rule: str, path: str) -> bool:
     """Whether a robots.txt path covers this one. `*` is any text and a final `$` is the end."""
     body = ".*".join(re.escape(part) for part in rule.removesuffix("$").split("*"))
@@ -268,13 +279,13 @@ def barred_as(text: str, url: str) -> list[str]:
 
     The longest matching rule wins, and `allow` wins a tie (RFC 9309).
     """
-    parts = urlsplit(url)
-    path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+    path = same_encoding(httpx.URL(url).raw_path.decode())
     groups = robots_groups(text)
     named = [name for name in OUR_NAMES if any(name in agents for agents, _ in groups)]
     barred = []
     for name in named or ["*"]:
-        rules = [rule for agents, group in groups if name in agents for rule in group]
+        group_rules = [rule for agents, group in groups if name in agents for rule in group]
+        rules = [(kind, same_encoding(rule)) for kind, rule in group_rules]
         matches = [(len(rule), kind == "allow") for kind, rule in rules if rule_matches(rule, path)]
         if matches and not max(matches)[1]:
             barred.append(name)
