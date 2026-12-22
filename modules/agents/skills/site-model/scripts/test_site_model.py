@@ -13,6 +13,7 @@ import pytest
 import site_model
 import survey
 import typer
+from typer.testing import CliRunner
 
 MODEL = """---
 site: example.com
@@ -60,6 +61,7 @@ if __name__ == "__main__":
     app()
 """
 CASES = [{"args": ["echo", "hi"], "expect": ["said hi"]}]
+BLOCKED_MODEL = MODEL.replace("checked: never", "access: blocked\nchecked: never")
 
 
 @pytest.fixture
@@ -144,6 +146,35 @@ def test_the_template_is_rejected_until_it_is_filled_in(draft):
     assert any("TODO" in p for p in site_model.lint(draft))
 
 
+@pytest.mark.parametrize(
+    ("args", "code", "expected"),
+    [
+        (["find", "example.com"], 0, "example.com: It refuses automated access"),
+        (["list"], 0, "example.com: blocked"),
+        (["run", "example.com", "echo", "hi"], 1, "Alternatives: site_model.py find example.com"),
+    ],
+)
+def test_reading_a_blocked_site(draft, monkeypatch, args, code, expected):
+    (draft / "model.md").write_text(BLOCKED_MODEL)
+    (draft / "site.py").unlink()
+    monkeypatch.setattr(site_model, "sync", lambda: draft.parent)
+    result = CliRunner().invoke(site_model.app, args)
+    assert result.exit_code == code
+    assert expected in result.output
+    assert "Run them with" not in result.output
+
+
+def test_a_blocked_site_needs_only_its_model(draft):
+    (draft / "model.md").write_text(BLOCKED_MODEL)
+    assert any("site.py should go" in p for p in site_model.lint(draft))
+    (draft / "site.py").unlink()
+    (draft / "cases.json").unlink()
+    site_model.check("example.com")
+    text = (draft / "model.md").read_text()
+    assert "checked: never" not in text
+    assert "no commands" in site_model.age_note(text)
+
+
 def test_check_stamps_the_date_only_when_cases_pass(draft):
     site_model.check("example.com")
     assert "checked: never" not in (draft / "model.md").read_text()
@@ -155,15 +186,59 @@ def test_check_stamps_the_date_only_when_cases_pass(draft):
     assert "checked: never" in (draft / "model.md").read_text()
 
 
-def test_publish_refuses_when_the_site_changed_upstream(draft, tmp_path, monkeypatch):
-    def git(*args: str, cwd: Path) -> str:
-        env = os.environ | {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}
-        who = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
-        done = subprocess.run(
-            ["git", *who, *args], cwd=cwd, env=env, check=True, capture_output=True
-        )
-        return done.stdout.decode().strip()
+def git(*args: str, cwd: Path) -> str:
+    env = os.environ | {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}
+    who = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+    done = subprocess.run(["git", *who, *args], cwd=cwd, env=env, check=True, capture_output=True)
+    return done.stdout.decode().strip()
 
+
+def test_publish_puts_several_sites_in_one_pr(draft, tmp_path, monkeypatch):
+    for key in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"):
+        monkeypatch.setenv(key, "/dev/null")
+    for role in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{role}_NAME", "t")
+        monkeypatch.setenv(f"GIT_{role}_EMAIL", "t@example.com")
+    origin = tmp_path / "origin"
+    shutil.copytree(draft, origin / "sites/example.com")
+    git("init", "-q", "-b", "main", cwd=origin)
+    git("add", ".", cwd=origin)
+    git("commit", "-qm", "first", cwd=origin)
+    git("clone", "-q", str(origin), str(tmp_path / "store"), cwd=tmp_path)
+    shutil.copytree(draft, draft.parent / "other.org")
+    for name in ("example.com", "other.org"):
+        (draft.parent / f".{name}.base").write_text(git("rev-parse", "HEAD", cwd=origin))
+    (draft / "model.md").write_text(BLOCKED_MODEL)  # a working site that became blocked
+    (draft / "site.py").unlink()
+    (draft / "cases.json").unlink()
+    bodies = []
+    real_sh = site_model.sh
+
+    def sh(*args, cwd=None):
+        if args[:3] == ("gh", "pr", "create"):
+            bodies.append(args[args.index("--body") + 1])
+            return args[args.index("--head") + 1]
+        if args[:3] == ("gh", "pr", "merge"):
+            return git("merge", "-q", args[3], cwd=origin)
+        return real_sh(*args, cwd=cwd)
+
+    monkeypatch.setattr(site_model, "sh", sh)
+    site_model.publish(["example.com", "www.example.com", "other.org"], "mine")
+
+    published = git("ls-tree", "-r", "--name-only", "main", "sites", cwd=origin).split()
+    assert published == [
+        "sites/example.com/model.md",
+        "sites/other.org/cases.json",
+        "sites/other.org/model.md",
+        "sites/other.org/site.py",
+    ]
+    [body] = bodies
+    assert body.count("- example.com: blocked, so nothing to run") == 1
+    assert "- other.org: every case passed live" in body
+    assert list(draft.parent.iterdir()) == []
+
+
+def test_publish_refuses_when_the_site_changed_upstream(draft, tmp_path, monkeypatch):
     origin = tmp_path / "origin"
     (origin / "sites/example.com").mkdir(parents=True)
     git("init", "-q", "-b", "main", cwd=origin)
@@ -177,7 +252,7 @@ def test_publish_refuses_when_the_site_changed_upstream(draft, tmp_path, monkeyp
 
     monkeypatch.setattr(site_model, "verify", lambda _: pytest.fail("went past the check"))
     with pytest.raises(typer.Exit):
-        site_model.publish("example.com", "mine")
+        site_model.publish(["example.com"], "mine")
     assert draft.exists()
 
 
@@ -211,3 +286,18 @@ def test_survey_masks_private_fields_and_never_prints_responses():
     assert [c["times"] for c in calls] == [2]
     assert "HOT" in text and "ANY" in text
     assert not any(private in text for private in ("s3cret", "hunter2", "Lovelace"))
+
+
+@pytest.mark.parametrize(
+    ("robots", "barred"),
+    [
+        ("User-agent: *\nDisallow: /", True),
+        ("User-agent: *\nDisallow: /private", False),
+        ("User-agent: ClaudeBot\nDisallow: /\n\nUser-agent: *\nDisallow:", False),
+        ("User-agent: GPTBot\nUser-agent: Claude-User\nDisallow: /", True),
+        ("User-agent: *\nDisallow: /\n\nUser-agent: Claude-User\nAllow: /", False),
+        ("User-agent: Claude-Code # tools\nDisallow: /", True),
+    ],
+)
+def test_robots_verdict(robots, barred):
+    assert survey.robots_verdict(robots).startswith("BARS US") is barred

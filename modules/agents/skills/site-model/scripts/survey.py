@@ -17,6 +17,7 @@ so it is made in a temporary folder and deleted.
 
 import asyncio
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -36,6 +37,7 @@ AGENT_GUIDES = (
     "/.well-known/mcp.json",
 )
 USER_AGENT = "Mozilla/5.0 (compatible; site-survey)"
+OUR_NAMES = ("claude-code", "claude-user")  # user-requested fetches; ClaudeBot is the crawler
 BROWSER_TIMEOUT_S = 45
 NOISE = re.compile(
     r"""(?ix)
@@ -153,7 +155,7 @@ def browse(url: str) -> tuple[dict[str, Any], dict[str, Any]]:
     """Load the page in a fresh headless browser. Returns the page's facts and the recording."""
 
     def browser(*args: str) -> str:
-        argv = ["agent-browser", "--session", "site-survey", *args]
+        argv = ["agent-browser", "--session", f"site-survey-{os.getpid()}", *args]
         try:
             done = subprocess.run(
                 argv, check=False, capture_output=True, text=True, timeout=BROWSER_TIMEOUT_S
@@ -202,9 +204,32 @@ async def plain_http(url: str, calls: list[dict[str, Any]]) -> tuple[list[str], 
             findings.append(f"guide for agents: {target}")
     for call, answer in zip(gets, rest[len(AGENT_GUIDES) :], strict=True):
         call["plain_http"] = answer.status_code if answer else "no answer"
-    lines = robots.text.splitlines() if robots and robots.status_code == 200 else []
+    rules = robots.text if robots and robots.status_code == 200 else ""
+    findings.append(f"robots.txt {robots_verdict(rules) if rules else 'could not be read'}")
+    lines = rules.splitlines()
     keep = [x for x in lines if re.match(r"(?i)\s*(user-agent|disallow|crawl-delay|sitemap|#)", x)]
     return findings, keep[:40]
+
+
+def robots_verdict(text: str) -> str:
+    """Whether robots.txt bars us from the whole site: by our own names if listed, else by `*`."""
+    groups: list[tuple[set[str], set[str]]] = [(set(), set())]
+    for line in text.splitlines():
+        key, _, value = line.partition("#")[0].partition(":")
+        key, value = key.strip().lower(), value.strip()
+        if key == "user-agent":
+            if groups[-1][1]:
+                groups.append((set(), set()))
+            groups[-1][0].add(value.lower())
+        elif key in ("allow", "disallow"):
+            groups[-1][1].add(f"{key} {value}")
+    named = {name for name in OUR_NAMES if any(name in agents for agents, _ in groups)}
+    barred = [
+        name
+        for name in sorted(named) or ["*"]
+        if any(name in agents and "disallow /" in rules for agents, rules in groups)
+    ]
+    return f"BARS US from the whole site (as {', '.join(barred)})" if barred else "does not bar us"
 
 
 def report(url: str, facts: dict[str, Any], calls: list[dict], http: tuple[list, list]) -> str:
