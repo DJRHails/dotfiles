@@ -286,3 +286,18 @@ def test_survey_masks_private_fields_and_never_prints_responses():
     assert [c["times"] for c in calls] == [2]
     assert "HOT" in text and "ANY" in text
     assert not any(private in text for private in ("s3cret", "hunter2", "Lovelace"))
+
+
+@pytest.mark.parametrize(
+    ("robots", "barred"),
+    [
+        ("User-agent: *\nDisallow: /", True),
+        ("User-agent: *\nDisallow: /private", False),
+        ("User-agent: ClaudeBot\nDisallow: /\n\nUser-agent: *\nDisallow:", False),
+        ("User-agent: GPTBot\nUser-agent: Claude-User\nDisallow: /", True),
+        ("User-agent: *\nDisallow: /\n\nUser-agent: Claude-User\nAllow: /", False),
+        ("User-agent: Claude-Code # tools\nDisallow: /", True),
+    ],
+)
+def test_robots_verdict(robots, barred):
+    assert survey.robots_verdict(robots).startswith("BARS US") is barred
