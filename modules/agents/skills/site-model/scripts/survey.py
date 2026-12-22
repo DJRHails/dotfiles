@@ -17,6 +17,7 @@ so it is made in a temporary folder and deleted.
 
 import asyncio
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -56,15 +57,21 @@ PRIVATE = re.compile(
     pass | token | secret | auth(?!or) | csrf | xsrf | session | cookie | mail | phone | (^|_|api)key
     """
 )
+MAX_ROBOTS_LINES = 40
 MANY_SIBLINGS = 4  # this many links differing only in their last part are one kind of page
 PAGE_FACTS = """JSON.stringify({
   title: document.title,
-  links: [...document.querySelectorAll('a[href]')].map(a => a.href).slice(0, 1500),
+  links: [...document.links].map(a => a.href).slice(0, 1500),
   feeds: [...document.querySelectorAll('link[rel=alternate][type]')].map(l => l.type + ' ' + l.href),
   forms: [...document.forms].map(f => ({action: f.action, method: f.method,
     fields: [...f.elements].map(e => e.name).filter(Boolean)})),
   embedded: [...document.querySelectorAll('script[type*=json]')].map(s => s.id || s.type)
 })"""
+
+
+def belongs(host: str | None, site: str) -> bool:
+    """Whether a host is the site or one of its subdomains."""
+    return host is not None and (host == site or host.endswith(f".{site}"))
 
 
 def pattern(path: str) -> str:
@@ -85,12 +92,12 @@ def shape(value: Any, depth: int = 2) -> Any:
 
 def sample(value: Any, name: str = "") -> Any:
     """A request body with its constants kept, and anything that looks private masked."""
+    if PRIVATE.search(name) or (isinstance(value, str) and len(value) > 60):
+        return f"<{type(value).__name__}>"
     if isinstance(value, dict):
         return {k: sample(v, k) for k, v in list(value.items())[:15]}
     if isinstance(value, list):
         return [sample(v, name) for v in value[:2]]
-    if PRIVATE.search(name) or (isinstance(value, str) and len(value) > 60):
-        return f"<{type(value).__name__}>"
     return value
 
 
@@ -118,7 +125,7 @@ def data_calls(har: dict[str, Any], site: str) -> list[dict[str, Any]]:
             {
                 "request": f"{key[0]} {key[1]}",
                 "status": response["status"],
-                "first_party": (url.hostname or "").endswith(site),
+                "first_party": belongs(url.hostname, site),
                 "query": sorted({name for name, _ in parse_qsl(url.query)}),
                 "body": sample(body) if body is not None else None,
                 "returns": shape(parsed(content.get("text"))),
@@ -136,8 +143,11 @@ def link_patterns(links: list[str], site: str) -> list[str]:
     seen: Counter[str] = Counter()
     example: dict[str, str] = defaultdict(str)
     for link in links:
-        url = urlsplit(link)
-        if (url.hostname or "").endswith(site):
+        try:
+            url = urlsplit(link)
+        except ValueError:
+            continue  # a malformed href, which the browser hands over as the page wrote it
+        if belongs(url.hostname, site):
             seen[pattern(url.path)] += 1
             example[pattern(url.path)] = link.split("#")[0]
     parents = Counter(path.rpartition("/")[0] for path in seen)
@@ -151,15 +161,21 @@ def link_patterns(links: list[str], site: str) -> list[str]:
 
 def browse(url: str) -> tuple[dict[str, Any], dict[str, Any]]:
     """Load the page in a fresh headless browser. Returns the page's facts and the recording."""
+    # A page that never goes quiet still has a recording worth reading, so failures are
+    # reported beside the results rather than raised.
+    problems: list[str] = []
 
     def browser(*args: str) -> str:
-        argv = ["agent-browser", "--session", "site-survey", *args]
+        argv = ["agent-browser", "--session", f"site-survey-{os.getpid()}", *args]
         try:
             done = subprocess.run(
                 argv, check=False, capture_output=True, text=True, timeout=BROWSER_TIMEOUT_S
             )
         except subprocess.TimeoutExpired:
-            return ""  # a page that never goes quiet still has a recording worth reading
+            problems.append(f"browser `{args[0]}` gave no answer in {BROWSER_TIMEOUT_S} s")
+            return ""
+        if done.returncode:
+            problems.append(f"browser `{args[0]}`: {(done.stderr or done.stdout).strip()[:300]}")
         return done.stdout
 
     with tempfile.TemporaryDirectory() as scratch:
@@ -174,8 +190,22 @@ def browse(url: str) -> tuple[dict[str, Any], dict[str, Any]]:
         finally:
             browser("close")
         if not trace.exists():
-            raise typer.BadParameter(f"the browser recorded nothing for {url}")
-        return facts, json.loads(trace.read_text())
+            raise typer.BadParameter(f"the browser recorded nothing for {url}: {problems}")
+        return {**facts, "problems": problems}, json.loads(trace.read_text())
+
+
+def robots_rules(answer: httpx.Response | None) -> list[str]:
+    """The rules in robots.txt, saying so when they could not be read or were cut short."""
+    if answer is None or (answer.is_error and answer.status_code not in (404, 410)):
+        status = f"HTTP {answer.status_code}" if answer else "no answer"
+        return [f"(could not be read: {status}. The site may still have rules.)"]
+    if answer.is_error:
+        return []
+    rule = r"(?i)\s*(user-agent|allow|disallow|crawl-delay|sitemap|#)"
+    keep = [line for line in answer.text.splitlines() if re.match(rule, line)]
+    cut = len(keep) - MAX_ROBOTS_LINES
+    note = [f"(… {cut} more lines: read {answer.url} for the rest)"] if cut > 0 else []
+    return keep[:MAX_ROBOTS_LINES] + note
 
 
 async def plain_http(url: str, calls: list[dict[str, Any]]) -> tuple[list[str], list[str]]:
@@ -202,14 +232,14 @@ async def plain_http(url: str, calls: list[dict[str, Any]]) -> tuple[list[str], 
             findings.append(f"guide for agents: {target}")
     for call, answer in zip(gets, rest[len(AGENT_GUIDES) :], strict=True):
         call["plain_http"] = answer.status_code if answer else "no answer"
-    lines = robots.text.splitlines() if robots and robots.status_code == 200 else []
-    keep = [x for x in lines if re.match(r"(?i)\s*(user-agent|disallow|crawl-delay|sitemap|#)", x)]
-    return findings, keep[:40]
+    return findings, robots_rules(robots)
 
 
 def report(url: str, facts: dict[str, Any], calls: list[dict], http: tuple[list, list]) -> str:
     findings, robots = http
-    parts = [f"# Survey of {url}", f"Title: {facts.get('title', 'unknown')}", "", "## Plain HTTP"]
+    parts = [f"# Survey of {url}", f"Title: {facts.get('title', 'unknown')}"]
+    parts += [f"INCOMPLETE: {problem}" for problem in facts.get("problems", [])]
+    parts += ["", "## Plain HTTP"]
     parts += [f"- {finding}" for finding in findings]
     parts += ["", "## robots.txt", *(robots or ["(none)"]), "", "## JSON requests behind the page"]
     for call in calls[:25]:
