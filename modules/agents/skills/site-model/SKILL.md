@@ -24,7 +24,7 @@ $S list                                               # every site and its comma
 
 Run the scripts directly, as above: they are `uv` scripts, so `python3 site_model.py` fails for want of `typer`.
 
-For one published fact (a date, a name, a price), search the web first. In a test on about 40 such questions, agents with these models were no more accurate and took two to three times as long. Turn to a model when the search fails or the site refuses you.
+For one published fact (a date, a name, a price), search the web first. In a test on about 40 such questions, agents with these models were no more accurate and took about three times as long. Turn to a model when the search fails or the site refuses you.
 
 1. Run `find` before the first request to a site.
 2. If a command does the job, run it. Don't open the page as well, or look things up by hand first.
