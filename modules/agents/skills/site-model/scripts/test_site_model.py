@@ -9,6 +9,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import httpx
 import pytest
 import site_model
 import survey
@@ -292,12 +293,92 @@ def test_survey_masks_private_fields_and_never_prints_responses():
     ("robots", "barred"),
     [
         ("User-agent: *\nDisallow: /", True),
+        ("User-agent: *\nDisallow: /*", True),
         ("User-agent: *\nDisallow: /private", False),
+        ("User-agent: Claude-User\nDisallow: /search", True),
+        ("User-agent: *\nDisallow: /*?q=", True),
+        ("User-agent: *\nDisallow: /search$", False),
+        ("User-agent: *\nDisallow: /\nAllow: /search", False),
+        ("User-agent: *\nDisallow: /\nAllow: /wiki/", True),
+        ("User-agent: *\nDisallow: /\nAllow: /", False),
         ("User-agent: ClaudeBot\nDisallow: /\n\nUser-agent: *\nDisallow:", False),
         ("User-agent: GPTBot\nUser-agent: Claude-User\nDisallow: /", True),
         ("User-agent: *\nDisallow: /\n\nUser-agent: Claude-User\nAllow: /", False),
         ("User-agent: Claude-Code # tools\nDisallow: /", True),
     ],
 )
-def test_robots_verdict(robots, barred):
-    assert survey.robots_verdict(robots).startswith("BARS US") is barred
+def test_barred_as(robots, barred):
+    assert bool(survey.barred_as(robots, "https://example.com/search?q=cats")) is barred
+
+
+@pytest.mark.parametrize(
+    ("rule", "path", "barred"),
+    [
+        ("/caf%C3%A9", "/café", True),
+        ("/café", "/caf%c3%a9", True),
+        ("/private", "/%70rivate", True),
+        ("/private", "/open/../private", True),
+        ("/a/b", "/a%2Fb", False),
+    ],
+)
+def test_barred_as_compares_paths_as_requested(rule, path, barred):
+    robots = f"User-agent: *\nDisallow: {rule}"
+    assert bool(survey.barred_as(robots, f"https://example.com{path}")) is barred
+
+
+@pytest.fixture
+def requested(monkeypatch) -> list[str]:
+    """Paths asked of a fake site whose robots.txt bars /private and /api/."""
+    paths = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        paths.append(request.url.path)
+        robots = request.url.path == "/robots.txt"
+        text = "User-agent: Claude-User\nDisallow: /private\nDisallow: /api/" if robots else "{}"
+        return httpx.Response(200, text=text)
+
+    transport = httpx.MockTransport(answer)
+    client = httpx.AsyncClient
+    monkeypatch.setattr(survey.httpx, "get", httpx.Client(transport=transport).get)
+    monkeypatch.setattr(
+        survey.httpx, "AsyncClient", lambda **options: client(**options, transport=transport)
+    )
+    return paths
+
+
+def test_survey_stops_before_fetching_a_barred_page(requested, monkeypatch, capsys):
+    monkeypatch.setattr(survey, "browse", lambda _: pytest.fail("opened a barred page"))
+    with pytest.raises(typer.Exit):
+        survey.main("https://example.com/private", None)
+    assert requested == ["/robots.txt"]
+    assert "BARS US from https://example.com/private (as claude-user)" in capsys.readouterr().out
+
+
+def test_survey_does_not_retry_barred_requests(requested, monkeypatch, capsys):
+    def entry(path: str) -> dict:
+        content = {"mimeType": "application/json", "text": "{}"}
+        return {
+            "request": {"method": "GET", "url": f"https://example.com{path}"},
+            "response": {"status": 200, "content": content},
+        }
+
+    trace = {"log": {"entries": [entry("/api/list"), entry("/data.json")]}}
+    monkeypatch.setattr(survey, "browse", lambda _: ({}, trace))
+    survey.main("https://example.com/", None)
+    assert "/data.json" in requested
+    assert not [path for path in requested if path.startswith("/api/")]
+    assert "not tried: robots.txt bars it" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("status", "text", "expected"),
+    [
+        (200, "", ("", "")),
+        (200, "\ufeffUser-agent: *", ("User-agent: *", "")),
+        (404, "nope", ("", "does not exist, so it bars nothing")),
+        (503, "busy", ("", "could not be read (HTTP 503)")),
+    ],
+)
+def test_read_robots_tells_a_missing_file_from_a_failure(monkeypatch, status, text, expected):
+    monkeypatch.setattr(survey.httpx, "get", lambda *_, **__: httpx.Response(status, text=text))
+    assert survey.read_robots("https://example.com/x") == expected

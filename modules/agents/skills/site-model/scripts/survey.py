@@ -8,6 +8,7 @@
     survey.py https://example.com/search?q=cats        # load it in a browser and summarise
     survey.py https://example.com --har trace.har      # summarise a recording you made by hand
 
+It reads robots.txt first, and stops there if the page is barred to us.
 It reports robots.txt rules, guides written for agents, feeds, links grouped by pattern, forms,
 and the JSON requests behind the page, with a note of which ones answer plain HTTP without a
 browser. Header values, cookies and response bodies are never printed, and request-body fields
@@ -24,7 +25,7 @@ import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qsl, urljoin, urlsplit
+from urllib.parse import parse_qsl, quote, urljoin, urlsplit
 
 import httpx
 import typer
@@ -180,8 +181,8 @@ def browse(url: str) -> tuple[dict[str, Any], dict[str, Any]]:
         return facts, json.loads(trace.read_text())
 
 
-async def plain_http(url: str, calls: list[dict[str, Any]]) -> tuple[list[str], list[str]]:
-    """What the site says and answers without a browser: (findings, robots.txt lines)."""
+async def plain_http(url: str, calls: list[dict[str, Any]], rules: str) -> list[str]:
+    """What the site answers without a browser, skipping what its robots.txt rules bar."""
     findings: list[str] = []
     async with httpx.AsyncClient(
         http2=True, follow_redirects=True, timeout=20, headers={"user-agent": USER_AGENT}
@@ -193,43 +194,102 @@ async def plain_http(url: str, calls: list[dict[str, Any]]) -> tuple[list[str], 
             except httpx.HTTPError:
                 return None
 
-        gets = [c for c in calls if c["first_party"] and c["request"].startswith("GET ")][:6]
-        targets = [url, urljoin(url, "/robots.txt"), *(urljoin(url, p) for p in AGENT_GUIDES)]
-        answers = await asyncio.gather(*(get(t) for t in targets + [c["url"] for c in gets]))
-    page, robots, *rest = answers
+        gets = []
+        for call in [c for c in calls if c["first_party"] and c["request"].startswith("GET ")][:6]:
+            same_host = urlsplit(call["url"]).netloc == urlsplit(url).netloc
+            if same_host and barred_as(rules, call["url"]):
+                call["plain_http"] = "not tried: robots.txt bars it"
+            else:
+                gets.append(call)
+        guides = [urljoin(url, p) for p in AGENT_GUIDES if not barred_as(rules, urljoin(url, p))]
+        targets = [url, *guides, *(c["url"] for c in gets)]
+        page, *rest = await asyncio.gather(*(get(t) for t in targets))
     findings.append(f"the page itself: {page.status_code if page else 'no answer'}")
-    for target, answer in zip(targets[2:], rest, strict=False):
+    for target, answer in zip(guides, rest, strict=False):
         is_page = answer is not None and "text/html" in answer.headers.get("content-type", "")
         if answer is not None and answer.status_code == 200 and not is_page:
             findings.append(f"guide for agents: {target}")
-    for call, answer in zip(gets, rest[len(AGENT_GUIDES) :], strict=True):
+    for call, answer in zip(gets, rest[len(guides) :], strict=True):
         call["plain_http"] = answer.status_code if answer else "no answer"
-    rules = robots.text if robots and robots.status_code == 200 else ""
-    findings.append(f"robots.txt {robots_verdict(rules) if rules else 'could not be read'}")
-    lines = rules.splitlines()
-    keep = [x for x in lines if re.match(r"(?i)\s*(user-agent|disallow|crawl-delay|sitemap|#)", x)]
-    return findings, keep[:40]
+    return findings
 
 
-def robots_verdict(text: str) -> str:
-    """Whether robots.txt bars us from the whole site: by our own names if listed, else by `*`."""
-    groups: list[tuple[set[str], set[str]]] = [(set(), set())]
+def robots_lines(rules: str) -> list[str]:
+    """The lines of robots.txt worth showing."""
+    wanted = re.compile(
+        r"""(?ix)
+        \s*(?: user-agent | allow | disallow | crawl-delay | sitemap | \# )
+        """
+    )
+    return [line for line in rules.splitlines() if wanted.match(line)][:40]
+
+
+def read_robots(url: str) -> tuple[str, str]:
+    """The site's robots.txt, and a note if there is none or it could not be read."""
+    try:
+        answer = httpx.get(
+            urljoin(url, "/robots.txt"),
+            follow_redirects=True,
+            timeout=20,
+            headers={"user-agent": USER_AGENT},
+        )
+    except httpx.HTTPError as error:
+        return "", f"could not be read ({type(error).__name__})"
+    if answer.status_code == 200:
+        return answer.text.removeprefix("\ufeff"), ""  # a byte-order mark would hide line one
+    if answer.status_code in (404, 410):
+        return "", "does not exist, so it bars nothing"
+    return "", f"could not be read (HTTP {answer.status_code})"
+
+
+def robots_groups(text: str) -> list[tuple[set[str], list[tuple[str, str]]]]:
+    """Each group's user agents and its (allow or disallow, path) rules."""
+    groups: list[tuple[set[str], list[tuple[str, str]]]] = [(set(), [])]
     for line in text.splitlines():
         key, _, value = line.partition("#")[0].partition(":")
         key, value = key.strip().lower(), value.strip()
         if key == "user-agent":
             if groups[-1][1]:
-                groups.append((set(), set()))
+                groups.append((set(), []))
             groups[-1][0].add(value.lower())
         elif key in ("allow", "disallow"):
-            groups[-1][1].add(f"{key} {value}")
-    named = {name for name in OUR_NAMES if any(name in agents for agents, _ in groups)}
-    barred = [
-        name
-        for name in sorted(named) or ["*"]
-        if any(name in agents and "disallow /" in rules for agents, rules in groups)
-    ]
-    return f"BARS US from the whole site (as {', '.join(barred)})" if barred else "does not bar us"
+            groups[-1][1].append((key, value))
+    return groups
+
+
+def same_encoding(path: str) -> str:
+    """The path with one spelling per character, so `/%70rivate` and `/private` compare equal."""
+
+    def spell(match: re.Match[str]) -> str:
+        character = chr(int(match["hex"], 16))
+        plain = character.isascii() and (character.isalnum() or character in "-._~")
+        return character if plain else match[0].upper()
+
+    return re.sub(r"%(?P<hex>[0-9A-Fa-f]{2})", spell, quote(path, safe="%/:?#[]@!$&'()*+,;="))
+
+
+def rule_matches(rule: str, path: str) -> bool:
+    """Whether a robots.txt path covers this one. `*` is any text and a final `$` is the end."""
+    body = ".*".join(re.escape(part) for part in rule.removesuffix("$").split("*"))
+    return bool(rule) and re.match(body + (r"\Z" if rule.endswith("$") else ""), path) is not None
+
+
+def barred_as(text: str, url: str) -> list[str]:
+    """The names robots.txt bars from this URL: our own if it lists any, else `*`.
+
+    The longest matching rule wins, and `allow` wins a tie (RFC 9309).
+    """
+    path = same_encoding(httpx.URL(url).raw_path.decode())
+    groups = robots_groups(text)
+    named = [name for name in OUR_NAMES if any(name in agents for agents, _ in groups)]
+    barred = []
+    for name in named or ["*"]:
+        group_rules = [rule for agents, group in groups if name in agents for rule in group]
+        rules = [(kind, same_encoding(rule)) for kind, rule in group_rules]
+        matches = [(len(rule), kind == "allow") for kind, rule in rules if rule_matches(rule, path)]
+        if matches and not max(matches)[1]:
+            barred.append(name)
+    return barred
 
 
 def report(url: str, facts: dict[str, Any], calls: list[dict], http: tuple[list, list]) -> str:
@@ -253,9 +313,16 @@ def main(url: str, har: Path | None = typer.Option(None, help="Use this recordin
     """Survey one page of a site. Run it on two or three kinds of page to see the whole shape."""
     if urlsplit(url).scheme not in ("http", "https"):
         raise typer.BadParameter("give a full http(s) URL")
+    rules, note = read_robots(url)
+    if names := barred_as(rules, url):
+        shown = "\n".join(robots_lines(rules))
+        typer.echo(f"Not surveyed: robots.txt BARS US from {url} (as {', '.join(names)})\n{shown}")
+        raise typer.Exit(1)
     facts, trace = ({}, json.loads(har.read_text())) if har else browse(url)
     calls = data_calls(trace, (urlsplit(url).hostname or "").removeprefix("www."))
-    typer.echo(report(url, facts, calls, asyncio.run(plain_http(url, calls))))
+    findings = asyncio.run(plain_http(url, calls, rules))
+    findings.append(f"robots.txt {note or 'does not bar us from this page'}")
+    typer.echo(report(url, facts, calls, (findings, robots_lines(rules))))
 
 
 if __name__ == "__main__":
