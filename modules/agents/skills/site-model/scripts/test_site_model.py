@@ -144,6 +144,18 @@ def test_the_template_is_rejected_until_it_is_filled_in(draft):
     assert any("TODO" in p for p in site_model.lint(draft))
 
 
+def test_a_blocked_site_needs_only_its_model(draft, capsys):
+    blocked = MODEL.replace("checked: never", "access: blocked\nchecked: never")
+    (draft / "model.md").write_text(blocked)
+    assert any("site.py should go" in p for p in site_model.lint(draft))
+    (draft / "site.py").unlink()
+    (draft / "cases.json").unlink()
+    site_model.check("example.com")
+    text = (draft / "model.md").read_text()
+    assert "checked: never" not in text
+    assert "no commands" in site_model.age_note(text)
+
+
 def test_check_stamps_the_date_only_when_cases_pass(draft):
     site_model.check("example.com")
     assert "checked: never" not in (draft / "model.md").read_text()
@@ -177,7 +189,7 @@ def test_publish_refuses_when_the_site_changed_upstream(draft, tmp_path, monkeyp
 
     monkeypatch.setattr(site_model, "verify", lambda _: pytest.fail("went past the check"))
     with pytest.raises(typer.Exit):
-        site_model.publish("example.com", "mine")
+        site_model.publish(["example.com"], "mine")
     assert draft.exists()
 
 

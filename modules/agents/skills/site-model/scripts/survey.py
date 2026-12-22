@@ -17,6 +17,7 @@ so it is made in a temporary folder and deleted.
 
 import asyncio
 import json
+import os
 import re
 import subprocess
 import tempfile
@@ -153,7 +154,7 @@ def browse(url: str) -> tuple[dict[str, Any], dict[str, Any]]:
     """Load the page in a fresh headless browser. Returns the page's facts and the recording."""
 
     def browser(*args: str) -> str:
-        argv = ["agent-browser", "--session", "site-survey", *args]
+        argv = ["agent-browser", "--session", f"site-survey-{os.getpid()}", *args]
         try:
             done = subprocess.run(
                 argv, check=False, capture_output=True, text=True, timeout=BROWSER_TIMEOUT_S
