@@ -96,6 +96,13 @@ def test_locate_falls_back_to_the_parent_domain(draft):
     assert site_model.locate(draft.parent, "https://notexample.com") is None
 
 
+def test_locate_follows_aliases(draft):
+    model = MODEL.replace("checked: never", "aliases: example.org, ex.am\nchecked: never")
+    (draft / "model.md").write_text(model)
+    assert site_model.locate(draft.parent, "https://www.ex.am/x") == draft
+    assert site_model.locate(draft.parent, "https://other.org") is None
+
+
 def test_commands_reads_names_and_spots_writes():
     found = {c.name: c.writes for c in site_model.commands(SITE)}
     assert found == {"echo": False, "post-it": True}
