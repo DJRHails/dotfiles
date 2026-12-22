@@ -46,7 +46,7 @@ Read [building.md](building.md) before building or changing one.
 
 ## Limits
 
-- If robots.txt bars `Claude-User` or `Claude-Code` from a path, or bars everyone and names neither, don't fetch it by any means, a browser or another user agent included. `survey.py` reports this. An API the host documents for programs is fine, within its limits. Groups for `ClaudeBot` or `anthropic-ai` are about crawling for training and don't apply to a page the user asked for.
+- If robots.txt bars `Claude-User` or `Claude-Code` from a path, or bars everyone and names neither, don't fetch it by any means, a browser or another user agent included. `survey.py` checks the page you give it and stops if it is barred. An API the host documents for programs is fine, within its limits. Groups for `ClaudeBot` or `anthropic-ai` are about crawling for training and don't apply to a page the user asked for.
 - Keep to robots.txt crawl delays and published rate limits, and put the delay in `site.py`.
 - If a site refuses automated access with a challenge page, a block or a paywall, record that and a legitimate alternative (an API, an archive, a mirror). Don't write a way round it.
 - A model goes out of date. `find` says when it was last checked; `$S check example.com --published` tests the stored copy.
