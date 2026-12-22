@@ -143,7 +143,10 @@ def link_patterns(links: list[str], site: str) -> list[str]:
     seen: Counter[str] = Counter()
     example: dict[str, str] = defaultdict(str)
     for link in links:
-        url = urlsplit(link)
+        try:
+            url = urlsplit(link)
+        except ValueError:
+            continue  # a malformed href, which the browser hands over as the page wrote it
         if belongs(url.hostname, site):
             seen[pattern(url.path)] += 1
             example[pattern(url.path)] = link.split("#")[0]

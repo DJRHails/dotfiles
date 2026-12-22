@@ -285,6 +285,13 @@ def test_belongs(host, expected):
     assert survey.belongs(host, "example.com") is expected
 
 
+def test_link_patterns_skips_a_malformed_link():
+    links = ["http://[bad", "https://example.com/about"]
+    assert survey.link_patterns(links, "example.com") == [
+        "   1  /about  e.g. https://example.com/about"
+    ]
+
+
 def test_survey_masks_private_fields_and_never_prints_responses():
     def entry(url: str, body: dict) -> dict:
         return {
