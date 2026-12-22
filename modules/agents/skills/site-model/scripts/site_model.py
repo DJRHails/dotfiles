@@ -238,12 +238,13 @@ def verify(folder: Path) -> None:
     for case in cases:
         problem = run_case(folder, case)
         failures += problem is not None
-        typer.echo(f"{'FAIL' if problem else 'ok  '} {folder.name} {' '.join(case['args'])}")
-        if problem:
-            typer.echo(f"     {problem}")
+        status = "FAIL" if problem else "ok  "
+        reason = f"\n     {problem}" if problem else ""  # in one echo: other sites print too
+        typer.echo(f"{status} {folder.name} {' '.join(case['args'])}{reason}")
     if failures:
         raise fail(
-            f"{folder.name}: {failures} case(s) failed: fix site.py, or correct model.md if the site changed"
+            f"{folder.name}: {failures} case(s) failed: "
+            "fix site.py, or correct model.md if the site changed"
         )
     model = folder / "model.md"
     model.write_text(CHECKED.sub(f"checked: {datetime.now(UTC).date()}", model.read_text(), 1))
@@ -378,8 +379,12 @@ def open_pr(drafts: list[Path], title: str, message: str) -> str:
             sh("git", "add", "-A", "sites", cwd=tree)
             sh("git", "commit", "-q", "-m", title, cwd=tree)
             sh("git", "push", "-q", "-u", "origin", branch, cwd=tree)
-            names = "\n".join(f"- {draft.name}" for draft in drafts)
-            body = f"{message}\n\n{names}\n\nEvery case passed live.\n\n{signature()}"
+            results = "\n".join(
+                f"- {draft.name}: "
+                + ("blocked, so nothing to run" if is_blocked(draft) else "every case passed live")
+                for draft in drafts
+            )
+            body = f"{message}\n\n{results}\n\n{signature()}"
             create = ["gh", "pr", "create", "--title", title, "--body", body, "--head", branch]
             return sh(*create, cwd=tree)
         finally:
@@ -391,7 +396,8 @@ def publish(
     targets: list[str], message: str = typer.Option(..., "-m", help="What changed.")
 ) -> None:
     """Check the drafts, push them as one branch, open a PR, squash-merge it, delete the drafts."""
-    drafts = [draft_of(target) for target in targets]
+    # Aliases and subdomains share a draft, which must be checked and deleted only once.
+    drafts = list(dict.fromkeys(draft_of(target) for target in targets))
     sync(force=True)
     for draft in drafts:
         refuse_if_changed_upstream(draft.name)
