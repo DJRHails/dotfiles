@@ -303,6 +303,23 @@ def test_robots_verdict(robots, barred):
     assert survey.robots_verdict(robots).startswith("BARS US") is barred
 
 
-def test_terms_stated_in_robots_comments_are_reported():
-    text = "# - No agentic AI using our content\n# Sitemaps\nUser-agent: *\nDisallow: /scraping"
-    assert survey.stated_terms(text) == ["- No agentic AI using our content"]
+@pytest.mark.parametrize(
+    "comment",
+    [
+        "- No agentic AI using our content",
+        "AI agents are not permitted",
+        "Do not crawl this site without permission",
+        "No robots, spiders or scrapers",
+        "Collecting data automatically is forbidden",
+        "No retrieval augmented generation",
+    ],
+)
+def test_terms_stated_in_robots_comments_are_reported(comment):
+    rules = "# Sitemaps\n# Crawl-delay: 5\nUser-agent: *\nDisallow: /scraping"
+    assert survey.stated_terms(f"# {comment}\n{rules}") == [comment]
+    assert survey.stated_terms(f"{rules} # {comment}") == [comment]
+
+
+def test_every_stated_term_is_reported():
+    comments = [f"No scraping of section {n}" for n in range(8)]
+    assert survey.stated_terms("\n".join(f"# {c}" for c in comments)) == comments
