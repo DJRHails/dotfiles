@@ -43,6 +43,11 @@ CHECKED = re.compile(
     ^checked:[ ]*(?P<day>\d{4}-\d{2}-\d{2}|never)$   # front-matter line that `check` rewrites
     """
 )
+ALIASES = re.compile(
+    r"""(?mx)
+    ^aliases:[ ]*(?P<hosts>\S.*)$   # optional front-matter line: other domains, comma separated
+    """
+)
 app = typer.Typer(add_completion=False, no_args_is_help=True, help=__doc__)
 
 
@@ -90,9 +95,14 @@ def candidates(host: str) -> list[str]:
 
 
 def locate(root: Path, target: str) -> Path | None:
-    for name in candidates(host_of(target)):
+    names = candidates(host_of(target))
+    for name in names:
         if (root / name / "model.md").is_file():
             return root / name
+    for model in sorted(root.glob("*/model.md")):
+        match = ALIASES.search(model.read_text())
+        if match and {h.strip() for h in match["hosts"].split(",")} & set(names):
+            return model.parent
     return None
 
 

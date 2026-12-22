@@ -17,7 +17,7 @@ The folders live in a separate private repo that every machine and worker shares
 
 ```bash
 S=~/.claude/skills/site-model/scripts/site_model.py
-$S find https://www.kaggle.com/competitions/titanic   # the model for a URL, or "No model"
+$S find 'https://www.kaggle.com/search?q=titanic'     # the model for a URL (quote it), or "No model"
 $S run kaggle.com topics titanic --search leak        # one of its commands
 $S list                                               # every site and its commands
 ```
