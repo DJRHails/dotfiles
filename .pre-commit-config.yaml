@@ -9,7 +9,8 @@ repos:
       - id: trufflehog
   # Each behaviour suite below runs only when a commit touches a file its `files:` pattern names:
   # the code under test, whatever that sources, and the suite. A suite that starts reading another
-  # repo file needs that file added to its pattern. `prek run --all-files` runs them all.
+  # repo file needs that file added to its pattern. Deleting or renaming a matched file does not
+  # trigger its suite: run `prek run --all-files`, which runs them all, for those.
   - repo: local
     hooks:
       - id: check-crypt-patterns
