@@ -94,7 +94,9 @@ UNNECESSARY_PHRASES=(
 
 # "Note that X" is filler only as the imperative that opens a sentence or a list
 # item; "I sent the lane a note that the fix landed" uses the noun.
-IMPERATIVE_NOTE="(^|[.!?:;(][[:space:]]+)[[:space:]]*([-*+]|[0-9]+[.)])?[[:space:]]*"
+# No two space runs touch: perl backtracks through every split of adjacent ones,
+# which takes minutes on a sentence end followed by a couple of thousand spaces.
+IMPERATIVE_NOTE="(^[[:space:]]*|[.!?:;(][[:space:]]+)(([-*+]|[0-9]+[.)])[[:space:]]*)?"
 IMPERATIVE_NOTE+="(\\*\\*|__?)?(please )?(note|observe) that\\b"
 
 BANNED_PHRASES=(
@@ -214,6 +216,10 @@ if [[ $# -eq 0 ]]; then
   exit 1
 fi
 
+# Built before the scan, so a rule that fails to print stops the run instead of
+# leaving a short rule list that reports a clean file.
+rule_lines="$(set -e; rules)"
+
 # PERL_BADLANG=0: an ssh client's LC_* names a locale this host may lack, and perl warns.
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PERL_BADLANG=0 perl "$script_dir/prose-lint-scan.pl" "$@" < <(rules)
+PERL_BADLANG=0 perl "$script_dir/prose-lint-scan.pl" "$@" <<<"$rule_lines"
