@@ -35,7 +35,7 @@ sub read_lines {
 
 sub die_unreadable {
     my ($path, $reason) = @_;
-    print STDERR "prose-lint: cannot read $path: $reason\n";
+    print STDERR "prose-lint: cannot read ", decode('UTF-8', $path), ": $reason\n";
     exit 2;
 }
 
