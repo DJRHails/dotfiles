@@ -7,6 +7,9 @@ repos:
     rev: v3.95.5
     hooks:
       - id: trufflehog
+  # Each behaviour suite below runs only when a commit touches a file its `files:` pattern names:
+  # the code under test, whatever that sources, and the suite. A suite that starts reading another
+  # repo file needs that file added to its pattern. `prek run --all-files` runs them all.
   - repo: local
     hooks:
       - id: check-crypt-patterns
@@ -25,6 +28,7 @@ repos:
         name: dockerignore-crypt check behaviour suite
         entry: bash tests/dockerignore-crypt.test.sh
         language: system
+        files: ^(scripts/check-dockerignore-crypt\.sh|tests/dockerignore-crypt\.test\.sh)$
         pass_filenames: false
       - id: glassine-check
         name: staged glassine-managed files are encrypted
@@ -40,11 +44,13 @@ repos:
         name: scancel guard hook suite
         entry: python3 tests/block_unscoped_scancel_test.py
         language: system
+        files: ^(modules/claude/hooks/(block_unscoped_scancel\.py|lib/.*)|tests/block_unscoped_scancel_test\.py)$
         pass_filenames: false
       - id: scancel-mine-tests
         name: scancel-mine behaviour suite
         entry: zsh -f tests/scancel-mine.test.zsh
         language: system
+        files: ^(bin/(scancel-mine|slurm-job-prefix)|tests/scancel-mine\.test\.zsh)$
         pass_filenames: false
       # The daily autoupdate now stashes, fast-forwards and reapplies, so a regression
       # in it rewrites tracked config on every host unattended — an unconditional
@@ -53,6 +59,7 @@ repos:
         name: dotfiles-autoupdate behaviour suite
         entry: bash tests/dotfiles-autoupdate.test.sh
         language: system
+        files: ^(modules/dotfiles-autoupdate/.*|tests/dotfiles-autoupdate\.test\.sh)$
         pass_filenames: false
       # link::prune_stale deletes files on every bootstrap of every host, so a
       # regression in what it considers "undeclared drift" is destructive.
@@ -60,6 +67,7 @@ repos:
         name: symlink linker behaviour suite
         entry: bash tests/link-symlinks.test.sh
         language: system
+        files: ^(scripts/(link\.sh|core/.*)|tests/link-symlinks\.test\.sh)$
         pass_filenames: false
       # The CI runners' git credential helper answers GitHub's anonymous-throttle
       # challenge with a host token every job can read; its fail direction (silent
@@ -68,6 +76,7 @@ repos:
         name: ci-runners credential helper behaviour suite
         entry: bash tests/git-credential-public-read.test.sh
         language: system
+        files: ^(modules/ci-runners/git-credential-public-read|tests/git-credential-public-read\.test\.sh)$
         pass_filenames: false
       # prose-lint's newest rules ban `the gap` only as a summarising predicate, and
       # the guide's own Abstract section depends on the literal sense staying legal.
@@ -76,6 +85,7 @@ repos:
         name: prose-lint rule scoping suite
         entry: bash tests/prose-lint.test.sh
         language: system
+        files: ^(modules/agents/skills/prose-conventions/prose-lint.*|tests/prose-lint\.test\.sh)$
         pass_filenames: false
       # The sfw wrappers are a security control: a silently broken case pattern
       # means installs bypass the firewall while it still looks installed.
@@ -83,6 +93,7 @@ repos:
         name: sfw wrapper routing suite
         entry: zsh -f tests/sfw-aliases.test.zsh
         language: system
+        files: ^(modules/sfw/.*|tests/sfw-aliases\.test\.zsh)$
         pass_filenames: false
       # zprofile runs in every login shell; if brew slips behind the system dirs,
       # `bash` quietly becomes macOS's 3.2 and bash-4 scripts die half-way.
@@ -90,6 +101,7 @@ repos:
         name: zprofile Homebrew PATH order suite
         entry: zsh -f tests/zprofile-brew-path.test.zsh
         language: system
+        files: ^(modules/zsh/zprofile|tests/zprofile-brew-path\.test\.zsh)$
         pass_filenames: false
       # claude::resume takes an id prefix; a resolver that guessed on an ambiguous
       # prefix would open another session's work under the wrong cwd, silently.
@@ -97,16 +109,19 @@ repos:
         name: claude::resume resolution suite
         entry: zsh -f tests/claude-resume.test.zsh
         language: system
+        files: ^(modules/(claude/aliases\.zsh|session-resume/.*)|tests/claude-resume\.test\.zsh)$
         pass_filenames: false
       - id: agy-resume-tests
         name: agy::resume resolution suite
         entry: zsh -f tests/agy-resume.test.zsh
         language: system
+        files: ^(modules/agy/.*|tests/agy-resume\.test\.zsh)$
         pass_filenames: false
       - id: session-resume-tests
         name: Claude/Codex native session conversion suite
         entry: python3 tests/session-resume.test.py
         language: system
+        files: ^(modules/((claude|codex)/aliases\.zsh|session-resume/.*)|tests/session-resume\.test\.py)$
         pass_filenames: false
       # mdunwrap rewrites markdown in place, and a reflow bug fails quietly: two bullets
       # merged, a table row swallowed, a code block joined — the file still parses.
@@ -114,6 +129,7 @@ repos:
         name: mdunwrap reflow behaviour suite
         entry: bash tests/mdunwrap.test.sh
         language: system
+        files: ^(bin/mdunwrap|tests/mdunwrap\.test\.sh)$
         pass_filenames: false
       # The release-age gate is a security control with a quiet failure mode: a
       # setup that skips a tool, or a value that drifts in one of six units, leaves
@@ -122,6 +138,7 @@ repos:
         name: release-age module behaviour suite
         entry: bash tests/release-age.test.sh
         language: system
+        files: ^(modules/release-age/.*|scripts/core/.*|tests/release-age\.test\.sh)$
         pass_filenames: false
       # /note must block exactly the command and nothing else: a miss spends a model
       # turn on a status-line note, a false match swallows an ordinary prompt.
@@ -129,6 +146,7 @@ repos:
         name: /note hook behaviour suite
         entry: bash tests/note-hook.test.sh
         language: system
+        files: ^(modules/claude/hooks/note\.sh|tests/note-hook\.test\.sh)$
         pass_filenames: false
       # The response gate reopens finished turns. Without its cap, reset, code
       # exemption and off switch a misfiring rule loops a session.
@@ -136,6 +154,7 @@ repos:
         name: response gate behaviour suite
         entry: bash tests/response-gate.test.sh
         language: system
+        files: ^(modules/claude/hooks/response-gate.*|modules/agents/skills/prose-conventions/prose-lint.*|tests/response-gate\.test\.sh)$
         pass_filenames: false
       # worktree-create.sh runs against the root checkout other sessions are editing live.
       # It once stashed their edits and popped them on exit, and failed pops stranded the
@@ -144,4 +163,5 @@ repos:
         name: worktree-create root-isolation suite
         entry: bash tests/worktree-create.test.sh
         language: system
+        files: ^(modules/agents/skills/worktree/scripts/.*|tests/worktree-create\.test\.sh)$
         pass_filenames: false

@@ -146,7 +146,9 @@ The suites under `tests/` cover the parts that delete files, rewrite config unat
 package installs: symlink pruning, the daily auto-update, the package firewall and release-age
 gate, the dependency resolver, and several of the agent hooks. Most of them run as pre-commit
 hooks (`.pre-commit-config.yaml`, mirrored in `lefthook.yml`), alongside the secret scanners and
-the encryption checks. There is no test CI.
+the encryption checks. Under prek or pre-commit, a suite runs when a commit touches the files it
+tests (its `files:` pattern); the scanners and encryption checks run on every commit. There is no
+test CI.
 
 ```bash
 prek run --all-files                     # the hooked checks (or: pre-commit run --all-files)
