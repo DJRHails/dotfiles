@@ -27,9 +27,12 @@ else
   rm -rf -- "$agy_installer" "$agy_home"
 fi
 
-# AI-credit overage (`useG1Credits`) is off when absent; write the explicit
-# false so a fresh host never bills credits silently. An existing value, either
-# way, is the user's choice and is left alone, as is every other key.
+# Defaults for a fresh host. An existing value is the user's choice and is left
+# alone, as is every other key.
+#   useG1Credits  AI-credit overage is off when absent; the explicit false means a
+#                 host never bills credits silently.
+#   historySize   agy keeps only the last 2000 prompts unless told otherwise; -1
+#                 keeps them all. (Saved conversations go only when you clean them.)
 agy_settings="$HOME/.gemini/antigravity-cli/settings.json"
 mkdir -p "$(dirname "$agy_settings")"
 python3 - "$agy_settings" <<'PY'
@@ -41,8 +44,8 @@ path = Path(sys.argv[1])
 settings = json.loads(path.read_text()) if path.exists() else {}
 if not isinstance(settings, dict):
     sys.exit(f"{path}: expected a JSON object, found {type(settings).__name__}")
-if "useG1Credits" not in settings:
-    settings["useG1Credits"] = False
-    path.write_text(json.dumps(settings, indent=2) + "\n")
+merged = {"useG1Credits": False, "historySize": -1} | settings
+if merged != settings:
+    path.write_text(json.dumps(merged, indent=2) + "\n")
 PY
-log::result $? "Antigravity CLI settings (useG1Credits defaults to false)"
+log::result $? "Antigravity CLI settings (no credit overage, full prompt history)"
