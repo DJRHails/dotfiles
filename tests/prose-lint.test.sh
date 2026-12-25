@@ -14,11 +14,6 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$script_dir/.." && pwd)"
 lint="$repo_root/modules/agents/skills/prose-conventions/prose-lint.sh"
 
-if ! command -v rg > /dev/null 2>&1; then
-  echo "SKIP prose-lint: needs ripgrep" >&2
-  exit 0
-fi
-
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 
@@ -174,6 +169,16 @@ if [[ "$repeats" == 1 ]]; then
   printf 'ok   repeated word is one hit\n'
 else
   printf 'FAIL repeated word is one hit: got %s [banned-vocab] hits\n' "$repeats"
+  ((fails++))
+fi
+
+# A path it cannot read is an error, not a clean file.
+bash "$lint" "$work/missing.md" > /dev/null 2>&1
+status=$?
+if [[ "$status" == 2 ]]; then
+  printf 'ok   unreadable file is an error\n'
+else
+  printf 'FAIL unreadable file is an error: exit %s\n' "$status"
   ((fails++))
 fi
 
