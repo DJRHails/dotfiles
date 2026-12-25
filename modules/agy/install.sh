@@ -48,4 +48,4 @@ merged = {"useG1Credits": False, "historySize": -1} | settings
 if merged != settings:
     path.write_text(json.dumps(merged, indent=2) + "\n")
 PY
-log::result $? "Antigravity CLI settings (no credit overage, full prompt history)"
+log::result $? "Antigravity CLI settings (defaults: no credit overage, full prompt history)"
