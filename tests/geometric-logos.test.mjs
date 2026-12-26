@@ -12,6 +12,7 @@ const { construct } = await import(`${site}/engine/construct.js`);
 const geo = await import(`${site}/engine/geometry.js`);
 const { renderSvg } = await import(`${site}/engine/render.js`);
 const { marks } = await import(`${site}/marks/index.js`);
+const { shatter } = await import(`${site}/engine/shatter.js`);
 const { contrast, pageColours, parseHex } = await import(`${site}/colour.js`);
 
 const near = (actual, expected, slack = 1e-6) =>
@@ -152,6 +153,39 @@ test("a shape's tone sets its opacity", () => {
   const toned = (tone) => renderSvg(markOf(lens, lensOutline, { tone }));
   assert.match(toned(0.4), /<g opacity="0.4"><path/);
   assert.equal(toned(undefined).includes("opacity"), false);
+});
+
+const disc = markOf({ rim: { centre: [50, 50], r: 30 }, eye: { centre: [40, 40], r: 2 }, inner: { centre: [80, 50], r: 30 } }, "rim", {
+  holes: ["eye"],
+});
+const across = { between: [[20, 50], [80, 50]] };
+const [top, bottom] = [{ at: [50, 30], tone: 1 }, { at: [50, 70], tone: 0.5 }];
+
+test("a crack parts a shape into named shards that keep its arcs, a seam apart", () => {
+  const cut = shatter(disc, { seam: 4, cracks: { level: across }, planes: { top, bottom } });
+  const { shapes, curves, worstGap } = construct(cut);
+  assert.deepEqual(shapes.map(({ name, tone }) => [name, tone]).sort(), [["bottom", 0.5], ["top", 1]]);
+  near(worstGap, 0);
+  near(Math.abs(curves.levelOuter.from[1] - curves.levelInner.from[1]), 4);
+  assert.ok(shapes.every(({ d }) => d.includes("A30 30")));
+  assert.equal(cut.shapes.find(({ name }) => name === "top").holes.length, 1, "the eye stays in its shard");
+});
+
+test("a crack can carry on one of the mark's own circles", () => {
+  const planes = { left: { at: [30, 50], tone: 1 }, right: { at: [65, 50], tone: 1 } };
+  const { curves, shapes } = construct(shatter(disc, { seam: 4, cracks: { cut: { along: "inner", near: [50, 50] } }, planes }));
+  assert.deepEqual([curves.cutInner.r, curves.cutOuter.r], [28, 32]);
+  assert.ok(shapes.find(({ name }) => name === "left").d.includes("A32 32"));
+  assert.ok(shapes.find(({ name }) => name === "right").d.includes("A28 28"));
+});
+
+test("a crack stops at an earlier one, and every shard needs its own plane", () => {
+  const cracks = { level: across, drop: { between: [[60, 52], [60, 78]] } };
+  const [left, right] = [{ at: [45, 65], tone: 1 }, { at: [70, 60], tone: 1 }];
+  assert.equal(shatter(disc, { seam: 2, cracks, planes: { top, left, right } }).shapes.length, 3);
+  assert.throws(() => shatter(disc, { seam: 2, cracks, planes: { top, left } }), /has no plane/);
+  assert.throws(() => shatter(disc, { seam: 2, cracks: {}, planes: { top, bottom } }), /holds top and bottom/);
+  assert.throws(() => shatter(disc, { seam: 2, cracks: { out: { between: [[0, 0], [9, 0]] } }, planes: {} }), /crack "out"/);
 });
 
 test("typed colours are normalised or refused", () => {

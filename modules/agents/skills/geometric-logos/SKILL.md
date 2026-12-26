@@ -17,8 +17,8 @@ exports SVG. Its source is `site/`; run it locally with `python3 -m http.server 
 
 One file per mark in `site/marks/`, listed in `site/marks/index.js` under `originals` or `studies`.
 Themes are `#rrggbb`. `panda.js` is the best example of repeated radii, `greyhound.js` of
-`tangentTo`, `knot.js` of rotation and weaving, `rhino.js` of strokes, `teapot.js` of a grid, `heron.js` of a tangent ribbon, `barn-owl.js` of
-negative space, and the glass hounds of shards and `tone`.
+`tangentTo`, `knot.js` of rotation and weaving, `rhino.js` of strokes, `otter.js` of
+gaps that draw limbs, and `on-point.js` of a silhouette cut into glass.
 
 ```js
 const PAW = 20; // one constant per radius family
@@ -70,6 +70,34 @@ nudging numbers.
 - **Constant gaps.** Negative-space cuts are concentric offsets of the curve they run beside.
 - **Straight against round.** Limbs, ground and grid stay straight so the arcs read.
 - Check it at 24 px with the lines hidden. The construction justifies nothing if the silhouette fails.
+
+## Design an original
+
+Draw first, then construct. Marks assembled from a few circles come out as icons: stiff, with tubes
+for necks and wedges for legs. The good ones start as a drawing with gesture, weight and real joints.
+
+1. **Sketch** flat black on white: many ideas, a pose caught mid-action, few details. An image model
+   makes a good sketchbook. Ask for a second pass that reduces the best ones to long arcs and
+   straight cuts, 2 to 6 shapes and one gap width. Pick hard; most sketches should be dropped.
+2. **Construct** a draft: `scripts/construct_sketch.py sketch.png mark.js`. It makes smooth joins
+   tangent, merges arcs that share a circle, and puts every radius on one ladder. Raise `--sigma`
+   and `--tolerance` for fewer, longer arcs, and `--share` when an outer edge should be one circle.
+3. **Finish by hand.** The draft has machine faults: short arcs where one sweep belongs, nicks at the
+   ends of gaps, fussy feet. Replace runs of arcs, simplify, and name the curves for what they draw.
+4. **Compare** it in plain black beside `wolf.js` and `panda.js`. If it looks like the amateur's, go
+   back to the sketch, not to the numbers.
+
+**Glass.** `shatter(mark, { cracks, seam, planes })` in `site/engine/shatter.js` cuts a finished
+silhouette into shards, keeping its arcs exact. Cracks must follow the form. Glass breaks from
+notches, and an animal's notches are its anatomy: run `between` cracks from one landmark to another
+(armpit to withers, flank to croup, throat to nape), and let `along` cracks carry the outline's own
+circles inward. Each shard is then a plane of the body, which `planes` names and gives a `tone`.
+Put the brightest tones where the mark's idea is. A tone of 0 leaves a pane out, but keeps its
+construction lines.
+
+**Meaning.** If the mark stands for something, avoid the obvious emblem (a magnifying glass, a shield).
+List ideas with how likely anyone would be to think of each, and work from the unlikely end. The
+best can be shown by one change to the animal: a paw held off the ground, a pane left out.
 
 ## Replicate a reference
 

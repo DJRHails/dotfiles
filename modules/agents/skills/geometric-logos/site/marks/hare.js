@@ -1,69 +1,93 @@
-// Radii double: nose 20, head 40, haunch, chest and far ear 80, back and near ear 160.
-const GAP = 11;
-const NOSE = 20;
-const HEAD = 2 * NOSE;
-const HAUNCH = 2 * HEAD;
-const BACK = 2 * HAUNCH;
-const GROUND = 390;
-const HIP = [150, GROUND - HAUNCH];
-const KNEE = HIP[0] + HAUNCH;
-const CROWN = [290, 154];
-const NAPE = [255, 145];
-const EAR_ROOT = [280, 130];
-const EAR_TIP = [206, -18];
+const step = (n) => 10 * 10 ** (n / 10);
+const GAP = 12;
+const EAR_ROOT = [702, 372];
+const NEAR_EAR_TIP = [494, 300];
+const FAR_EAR_TIP = [518, 284.8];
+const TAIL_TIP = [141, 487];
+const TOE = [700, 798];
+const HEEL = [450, 712];
+const NEAR_PAW = [527, 672];
+const FAR_PAW = [573, 713];
+const FAR_TOE = [244, 744];
 
 export default {
   id: "hare",
   title: "Hare",
-  logic: "Radii double from nose to head to haunch to back: 20, 40, 80, 160, and the back circle encloses the haunch circle and touches it. One constant gap runs round the haunch and down the leg, frees the head, and trims the far ear to a crescent.",
-  view: [-20, -45, 460, 460],
-  theme: { paper: "#f0a63a", ink: "#25123a", guide: "#9c1f3f" },
+  logic: "One circle draws the whole back and meets the nape and tail on tangent circles. The rump, the haunch and the curve behind the hind leg are the same size, and the white gaps share one width before they taper.",
+  view: [38, 61, 939, 939],
+  theme: { paper: "#eef0e4", ink: "#2f3b22", guide: "#d2562f" },
   curves: {
-    ground: { from: [HIP[0], GROUND], to: [KNEE + GAP + HEAD, GROUND] },
-    haunch: { centre: HIP, r: HAUNCH },
-    haunchCut: { concentric: "haunch", grow: GAP },
-    legBack: { from: [KNEE + GAP, HIP[1]], to: [KNEE + GAP, GROUND] },
-    shin: { parallel: "legBack", by: -HEAD },
-    back: { tangentTo: ["haunch", NAPE], r: BACK, near: [230, 320] },
-    head: { centre: CROWN, r: HEAD },
-    headCut: { concentric: "head", grow: GAP },
-    chest: { tangentTo: ["headCut", "shin"], r: HAUNCH, near: [201, 250] },
-    nose: { centre: [CROWN[0] + 46, CROWN[1] + NOSE], r: NOSE },
-    brow: { tangentTo: ["head", "nose"], near: [330, 145] },
-    jaw: { tangentTo: ["head", "nose"], near: [310, 205] },
-    earFront: { through: [EAR_ROOT, EAR_TIP], r: BACK, near: [130, 120] },
-    earBack: { through: [EAR_ROOT, EAR_TIP], r: BACK, near: [400, 0] },
-    earCut: { concentric: "earBack", grow: GAP },
-    farEar: { centre: [267, 38], r: HAUNCH },
-    eye: { centre: [304, 152], r: HEAD / 5 },
+    back: { centre: [409, 527], r: step(13) },
+    nape: { tangentTo: ["back", EAR_ROOT], r: step(10), near: [636, 306] },
+    tailFlick: { tangentTo: ["back", TAIL_TIP], r: step(6), near: [177, 470] },
+    tailUnder: { through: [TAIL_TIP, [240, 543]], r: step(8), near: [204, 491] },
+    rump: { centre: [325, 451], r: step(11) },
+    legBack: { tangentTo: ["rump", HEEL], r: step(11), near: [317, 703] },
+    legBackGap: { concentric: "legBack", grow: -GAP },
+    haunch: { centre: [345, 540], r: step(11) },
+    haunchGap: { concentric: "haunch", grow: GAP },
+    haunchTip: { tangentTo: ["haunch", [360, 403]], r: step(13), near: [280, 580] },
+    legFront: { tangentTo: ["haunch", [605, 740]], r: step(13), near: [670, 552] },
+    legFrontGap: { concentric: "legFront", grow: -GAP },
+    instep: { through: [[616, 744], TOE], r: step(9), near: [628, 822] },
+    sole: { through: [HEEL, TOE], r: step(16), near: [700, 400] },
+    skull: { centre: [757, 409], r: step(8) },
+    cheekGap: { concentric: "skull", grow: GAP },
+    cheekTip: { tangentTo: ["skull", [684.5, 428]], r: step(10), near: [784, 385] },
+    muzzle: { centre: [848, 436], r: step(4) },
+    brow: { tangentTo: ["skull", [869, 432]], near: [835, 398] },
+    jaw: { tangentTo: ["skull", "muzzle"], near: [800, 474] },
+    eye: { centre: [797, 404], r: step(-1) },
+    earTop: { through: [NEAR_EAR_TIP, [728, 353]], r: step(15), near: [550, 610] },
+    earUnder: { through: [NEAR_EAR_TIP, EAR_ROOT], r: step(13), near: [640, 170] },
+    earGap: { concentric: "earTop", grow: GAP },
+    farEar: { through: [FAR_EAR_TIP, [738, 344]], r: step(12), near: [580, 430] },
+    chest: { centre: [612, 500], r: step(10) },
+    chestGap: { concentric: "chest", grow: GAP },
+    throat: { tangentTo: ["chest", [752, 484]], near: [730, 520] },
+    forelegFront: { tangentTo: ["chest", NEAR_PAW], r: step(12), near: [600, 760] },
+    shoulder: { through: [[492, 566], [582, 482]], r: step(10), near: [482, 466] },
+    shoulderGap: { concentric: "shoulder", grow: -GAP },
+    shoulderTip: { tangentTo: ["shoulderGap", [582, 482]], r: step(12), near: [430, 440] },
+    farForelegFront: { through: [[684, 588], FAR_PAW], r: step(14), near: [450, 500] },
+    farForelegBack: { through: [[616, 612], FAR_PAW], r: step(12), near: [740, 710] },
+    farShin: { through: [[402, 622], [326, 672]], r: step(12), near: [290, 530] },
+    farInstep: { through: [[326, 672], FAR_TOE], r: step(9), near: [320, 750] },
+    farSole: { through: [[437, 700], FAR_TOE], r: step(14), near: [400, 950] },
   },
   shapes: [
-    { name: "haunch", outline: [["+haunch", [KNEE, HIP[1]]], ["line", [KNEE, GROUND]], ["ground", [HIP[0], GROUND]]] },
-    {
-      name: "body",
-      outline: [
-        ["+back", [245, 152]],
-        ["-headCut", [257, 195]],
-        ["+chest", [281, 250]],
-        ["shin", [281, GROUND]],
-        ["ground", [KNEE + GAP, GROUND]],
-        ["legBack", [KNEE + GAP, HIP[1]]],
-        ["-haunchCut", [62, 280]],
-      ],
-    },
-    {
-      name: "head and near ear",
-      outline: [
-        ["+head", [255, 134]],
-        ["+earBack", EAR_TIP],
-        ["+earFront", [280, 118]],
-        ["+head", [310, 124]],
-        ["brow", [350, 166]],
-        ["+nose", [334, 193]],
-        ["jaw", [275, 197]],
-      ],
-      holes: ["eye"],
-    },
-    { name: "far ear", outline: [["+farEar", [180, 0]], ["-earCut", [245, 115]]] },
+    { name: "body", outline: [
+      ["+nape", [560, 390]],
+      ["-back", [213, 485]],
+      ["+tailFlick", TAIL_TIP],
+      ["-tailUnder", [240, 543]],
+      ["-rump", [320, 577]],
+      ["+legBack", HEEL],
+      ["-sole", TOE],
+      ["-instep", [616, 744]],
+      ["+legFront", [471, 545]],
+      ["-haunch", [400, 420]],
+      ["-haunchTip", [360, 403]],
+      ["+haunchGap", [482, 553]],
+      ["-shoulderGap", [540, 520]],
+      ["-shoulderTip", [582, 482]],
+      ["+shoulder", [488, 566]],
+      ["-legFrontGap", NEAR_PAW],
+      ["+forelegFront", [610, 600]],
+      ["-chest", [710, 520]],
+      ["throat", [752, 484]],
+      ["+cheekGap", [684, 428]],
+      ["-cheekTip", [735, 468]],
+      ["-skull", [760, 472]],
+      ["jaw", [840, 475]],
+      ["-muzzle", [873, 436]],
+      ["brow", [801, 364]],
+      ["-skull", [728, 353]],
+      ["-earTop", NEAR_EAR_TIP],
+      ["-earUnder", EAR_ROOT],
+    ], holes: ["eye"] },
+    { name: "far ear", outline: [["-farEar", FAR_EAR_TIP], ["+earGap", [738, 344]]] },
+    { name: "far foreleg", outline: [["+farForelegFront", FAR_PAW], ["+farForelegBack", [616, 612]], ["-chestGap", [684, 588]]] },
+    { name: "far hind leg", outline: [["+farShin", [326, 672]], ["-farInstep", FAR_TOE], ["+farSole", [437, 700]], ["-legBackGap", [404, 626]]] },
   ],
 };
