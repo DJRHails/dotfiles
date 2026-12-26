@@ -58,6 +58,10 @@ setup_repo() {
   mkdir -p "$fake_home/.local/bin"
   printf '#!/usr/bin/env bash\nexit 6\n' > "$fake_home/.local/bin/curl"
   chmod +x "$fake_home/.local/bin/curl"
+  # And a signed-out gh, which update.sh would otherwise ask twice per run, and could use to
+  # install an extension over the network when the developer's environment holds a token.
+  printf '#!/usr/bin/env bash\nexit 1\n' > "$fake_home/.local/bin/gh"
+  chmod +x "$fake_home/.local/bin/gh"
   git init --quiet --bare "$work/origin"
   git clone --quiet "$work/origin" "$work/clone" 2> /dev/null
   clone="$work/clone"
