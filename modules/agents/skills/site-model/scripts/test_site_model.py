@@ -129,6 +129,24 @@ def test_lint_model(old, new, problem):
 
 
 @pytest.mark.parametrize(
+    ("aliases", "count"),
+    [
+        ("other.org, ex.am", 0),
+        ("[other.org, ex.am]", 2),
+        ("www.other.org", 1),
+        ("Other.org", 1),
+        ("https://other.org", 1),
+        ("other.org ex.am", 1),
+        ("\n  - other.org", 1),
+    ],
+)
+def test_lint_model_rejects_aliases_that_never_match(aliases, count):
+    model = MODEL.replace("checked: never", f"aliases: {aliases}\nchecked: never")
+    problems = site_model.lint_model(model)
+    assert len([p for p in problems if "never matches" in p]) == len(problems) == count
+
+
+@pytest.mark.parametrize(
     ("cases", "problem"),
     [
         ([], "`echo` has no case"),
