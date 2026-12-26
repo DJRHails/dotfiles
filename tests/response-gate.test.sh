@@ -138,7 +138,7 @@ check bold-lead-ins-silent "" "$(cat "$work/err")"
 while read -r id; do
   [[ -n "$id" ]] || continue
   check "skipped-id-is-a-lint-category-$id" "0" \
-    "$([ "$(grep -cE "(\"|\\[|format_count )$id(\"|\\]| )" "$lint")" -ge 1 ] && echo 0 || echo 1)"
+    "$([ "$(grep -cE "^ *(scan|scan_phrases|count) $id " "$lint")" -ge 1 ] && echo 0 || echo 1)"
 done < <(sed -n 's/^skipped_rules=(\(.*\))$/\1/p' "$hook" | tr ' ' '\n')
 check skip-list-parsed "1" "$([ -n "$(sed -n 's/^skipped_rules=(\(.*\))$/\1/p' "$hook")" ] && echo 1 || echo 0)"
 
