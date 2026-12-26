@@ -51,6 +51,7 @@ def ink_of_mark(svg: str, width: int, height: int) -> np.ndarray:
     svg = re.sub(r'viewBox="[^"]*"', f'viewBox="-0.5 -0.5 {width} {height}"', svg, count=1)
     svg = re.sub(r"<rect[^>]*/>", "", svg, count=1)
     svg = CONSTRUCTION_LAYER.sub("", svg)
+    svg = re.sub(r'<g opacity="[^"]*">', "<g>", svg)  # a pale `tone` is still ink
     png = resvg_py.svg_to_bytes(svg_string=svg, width=width * SCALE, height=height * SCALE)
     return cv2.imdecode(np.frombuffer(bytes(png), np.uint8), cv2.IMREAD_UNCHANGED)[..., 3] > 127
 
