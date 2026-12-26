@@ -1,6 +1,6 @@
 ---
 name: geometric-logos
-description: Design, replicate and edit logos built from circles, arcs and straight lines, with the construction lines as a layer you can show or hide. Use when asked to make a geometric or "golden ratio" style logo, rebuild a logo or animal mark from its construction circles, turn a raster logo into clean arc-based SVG, or show a logo's construction. Includes ten worked marks, a circle detector, an outline fitter, a scorer and an interactive bench (logos.hails.info). Not for illustration, gradients or freehand lettering.
+description: Design, replicate and edit logos built from circles, arcs and straight lines, with the construction lines as a layer you can show or hide. Use when asked to make a geometric or "golden ratio" style logo, rebuild a logo or animal mark from its construction circles, turn a raster logo into clean arc-based SVG, or show a logo's construction. Includes worked marks (originals and studies of existing logos), a circle detector, an outline fitter, a scorer and an interactive bench (logos.hails.info). Not for illustration, gradients or freehand lettering.
 ---
 
 # Geometric logos
@@ -8,22 +8,24 @@ description: Design, replicate and edit logos built from circles, arcs and strai
 A mark is a set of named circles and lines, plus outlines that walk along them. The engine works
 out the exact crossings and writes SVG arcs, so the construction and the logo cannot drift apart.
 
-The bench at https://logos.hails.info/index.html shows ten worked marks. It toggles the construction lines,
-ink and join points, replays the build, lets you drag circles, and exports SVG. Its source is
-`site/`; run it locally with `python3 -m http.server -d site`.
+The bench at https://logos.hails.info/index.html shows the worked marks: originals designed with
+this skill, and studies of existing logos. It toggles the construction lines, ink and join points,
+draws the mark as fill or lines, recolours it, replays the build, lets you drag circles, and
+exports SVG. Its source is `site/`; run it locally with `python3 -m http.server -d site`.
 
 ## Write a mark
 
-One file per mark in `site/marks/`, listed in `site/marks/index.js`. `panda.js` is the best
-example of repeated radii, `greyhound.js` of `tangentTo`, `knot.js` of rotation and weaving,
-`rhino.js` of strokes, and `plane.js` of a grid.
+One file per mark in `site/marks/`, listed in `site/marks/index.js` under `originals` or `studies`.
+Themes are `#rrggbb`. `panda.js` is the best example of repeated radii, `greyhound.js` of
+`tangentTo`, `knot.js` of rotation and weaving, `rhino.js` of strokes, `teapot.js` of a grid, `heron.js` of a tangent ribbon, `barn-owl.js` of
+negative space, and the glass hounds of shards and `tone`.
 
 ```js
 const PAW = 20; // one constant per radius family
 export default {
   id: "leaf", title: "Leaf", logic: "Why it is built this way, in a sentence or two.",
   view: [0, 0, 100, 100],
-  theme: { paper: "#fff", ink: "#111", guide: "#e0202b" },
+  theme: { paper: "#ffffff", ink: "#111111", guide: "#e0202b" },
   curves: {
     left: { centre: [35, 50], r: 30 },
     right: { centre: [65, 50], r: 30 },
@@ -85,7 +87,7 @@ Work in the reference's own pixel coordinates, so scoring needs no alignment.
    near-tangent pairs with `tangentTo`, and drop spans under about 2 px (they are blur).
 4. **Score it.** `scripts/compare.py ref.png out/mark.svg --overlay diff.png` draws missing ink red
    and extra ink blue. Look at the picture as well as the number: a thin even fringe is
-   antialiasing, but a one-sided fringe means a shifted circle. The ten worked marks score 0.92 to
+   antialiasing, but a one-sided fringe means a shifted circle. The ten studies score 0.92 to
    0.99 overlap, the lowest being the smallest references.
 
 `--crop` and `--mask` exclude captions and arrows. Replicas of other people's logos are for study:

@@ -100,7 +100,7 @@ kbd { font: inherit; font-size: .875rem; color: var(--quiet); }
 .export button { flex: 1; padding-inline: .5rem; }
 
 .rail { grid-area: rail; display: flex; overflow-x: auto; border-top: 1px solid var(--rule); background: var(--paper); z-index: 1; transition: background-color .25s ease; }
-.rail section { flex: var(--count) 0 auto; }
+.rail section { flex: var(--count) 0 calc(var(--count) * 4rem); }
 .rail section + section { border-left: 1px solid var(--rule); }
 .rail h2 { padding: .5rem .75rem 0; font-size: .875rem; font-weight: 500; color: var(--quiet); }
 .rail section div { display: grid; grid-template-columns: repeat(var(--count), minmax(4rem, 1fr)); }
