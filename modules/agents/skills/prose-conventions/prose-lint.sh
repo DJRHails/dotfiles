@@ -3,13 +3,7 @@ set -euo pipefail
 
 # prose-lint.sh — scan text files for AI writing patterns
 # Usage: prose-lint.sh <file ...>
-# Requires: rg (ripgrep)
-
-RED='\033[0;31m'
-YELLOW='\033[0;33m'
-CYAN='\033[0;36m'
-BOLD='\033[1m'
-RESET='\033[0m'
+# Requires: perl (prose-lint-scan.pl does the matching)
 
 # --- Word lists (kept in sync with SKILL.md) ---
 
@@ -100,7 +94,9 @@ UNNECESSARY_PHRASES=(
 
 # "Note that X" is filler only as the imperative that opens a sentence or a list
 # item; "I sent the lane a note that the fix landed" uses the noun.
-IMPERATIVE_NOTE="(^|[.!?:;(][[:space:]]+)[[:space:]]*([-*+]|[0-9]+[.)])?[[:space:]]*"
+# No two space runs touch: perl backtracks through every split of adjacent ones,
+# which takes minutes on a sentence end followed by a couple of thousand spaces.
+IMPERATIVE_NOTE="(^[[:space:]]*|[.!?:;(][[:space:]]+)(([-*+]|[0-9]+[.)])[[:space:]]*)?"
 IMPERATIVE_NOTE+="(\\*\\*|__?)?(please )?(note|observe) that\\b"
 
 BANNED_PHRASES=(
@@ -122,209 +118,108 @@ PUNCHLINE_ABSTRACTIONS=(
   "\\b(is|was|remains|becomes) the (gap|disconnect|tension|delta)\\b"
 )
 
-# --- Helpers ---
+# --- Rules ---
+# Each helper prints rules for prose-lint-scan.pl, which matches them all in one
+# process. Starting ripgrep once per phrase took over half a second a call, and
+# the response gate pays that at the end of every turn.
 
-total_hits=0
-
-# Prints the hit as `[category] "matched text"  whole line  file:line`. The
-# matched text comes first so a reader of a long line can find the culprit.
-warn() {
-  local category="$1" span="$2" match="$3" file="$4" line="$5"
-  ((total_hits++)) || true
-  printf "${YELLOW}%-24s${RESET} ${RED}\"%s\"${RESET}  %s  ${CYAN}%s:%s${RESET}\n" \
-    "[$category]" "$span" "$match" "$file" "$line"
+# Patterns of one category, matched case-insensitively, one hit per match.
+scan() {
+  local category="$1" pattern
+  shift
+  for pattern in "$@"; do
+    printf 'scan\t%s\t%s\n' "$category" "$pattern"
+  done
 }
 
-# A phrase as a whole-word pattern: "here is a" must not match "there is a",
-# nor "marks a" the start of "marks an".
-phrase_re() {
-  local re="\\b$1" word_end='[[:alnum:])]$'
-  [[ "$1" =~ $word_end ]] && re+="\\b"
-  printf '%s' "$re"
+# Phrases as whole-word patterns: "here is a" must not match "there is a", nor
+# "marks a" the start of "marks an".
+scan_phrases() {
+  local category="$1" phrase re word_end='[[:alnum:])]$'
+  shift
+  for phrase in "$@"; do
+    re="\\b$phrase"
+    [[ "$phrase" =~ $word_end ]] && re+="\\b"
+    scan "$category" "$re"
+  done
 }
 
-scan_pattern() {
-  local category="$1" pattern="$2" span
-  shift 2
-  while IFS=: read -r file line match; do
-    # Skip non-prose lines: markdown tables, imports, YAML frontmatter keys
-    [[ "$match" =~ ^[[:space:]]*\| ]] && continue
-    [[ "$match" =~ ^import[[:space:]] ]] && continue
-    [[ "$match" =~ ^[a-z][a-zA-Z_-]*:([[:space:]]|$) ]] && continue
-    # One hit per distinct match, so a second banned word on the line is not
-    # hidden behind the first. Patterns that anchor on a neighbouring character
-    # carry it into the span, so it is trimmed before duplicates are dropped.
-    while IFS= read -r span; do
-      warn "$category" "$span" "$match" "$file" "$line"
-    done < <(rg -io -- "$pattern" <<<"$match" | sed -E 's/^[^[:alnum:]]+//' |
-      awk '!seen[tolower($0)]++')
-  done < <(rg -inH --no-heading -- "$pattern" "$@" 2>/dev/null || true)
+# Counted per file rather than reported per line: one instance is a choice, a
+# page of them is a paste. Counts are matching lines, not occurrences.
+count() {
+  local category="$1" pattern="$2" threshold="$3" noun="$4"
+  printf 'count\t%s\t%s\t%s\t%s\n' "$category" "$pattern" "$threshold" "$noun"
 }
 
-# --- Determine input files ---
-
-if [[ $# -gt 0 ]]; then
-  files=("$@")
-else
-  echo "Usage: prose-lint.sh [file ...]" >&2
-  exit 1
-fi
-
-printf "${BOLD}Scanning %d file(s) for AI writing patterns...${RESET}\n\n" "${#files[@]}"
-
-# --- 1. Banned vocabulary ---
-
-# A banned word that ends a hyphenated compound is a term, not vocabulary:
-# "obfuscation-robust features" names a property.
-vocab_pattern=$(IFS='|'; echo "${BANNED_VOCAB[*]}")
-scan_pattern "banned-vocab" "(^|[^-_[:alnum:]])($vocab_pattern)\\b" "${files[@]}"
-
-# --- 2. Banned atmospheric words ---
-
-atmo_pattern=$(IFS='|'; echo "${BANNED_ATMOSPHERIC[*]}")
-scan_pattern "banned-atmospheric" "\\b($atmo_pattern)\\b" "${files[@]}"
-
-# --- 3. Copula avoidance ---
-
-for phrase in "${COPULA_AVOIDANCE[@]}"; do
-  scan_pattern "copula-avoidance" "$(phrase_re "$phrase")" "${files[@]}"
-done
-
-# --- 3b. Vague expression of connection ---
-
-for phrase in "${VAGUE_CONNECTION[@]}"; do
-  scan_pattern "vague-connection" "$(phrase_re "$phrase")" "${files[@]}"
-done
-
-# --- 4. Filler phrases ---
-
-for phrase in "${FILLER_PHRASES[@]}"; do
-  scan_pattern "filler-phrase" "$(phrase_re "$phrase")" "${files[@]}"
-done
-
-# --- 5. Sycophantic tone ---
-
-for phrase in "${SYCOPHANTIC[@]}"; do
-  scan_pattern "sycophantic" "$(phrase_re "$phrase")" "${files[@]}"
-done
-
-# --- 6. Significance puffery ---
-
-for phrase in "${SIGNIFICANCE_PUFFERY[@]}"; do
-  scan_pattern "significance-puffery" "$(phrase_re "$phrase")" "${files[@]}"
-done
-
-# --- 7. Negative parallelisms ---
-
-for pattern in "${NEGATIVE_PARALLELISMS[@]}"; do
-  scan_pattern "negative-parallelism" "$(phrase_re "$pattern")" "${files[@]}"
-done
-
-# --- 7b. Unnecessary words and hedge phrases ---
-
-unnecessary_pattern=$(IFS='|'; echo "${UNNECESSARY_WORDS[*]}")
-scan_pattern "unnecessary-word" "\\b($unnecessary_pattern)\\b" "${files[@]}"
-
-for phrase in "${UNNECESSARY_PHRASES[@]}"; do
-  scan_pattern "unnecessary-word" "\\b$phrase\\b" "${files[@]}"
-done
-scan_pattern "unnecessary-word" "$IMPERATIVE_NOTE" "${files[@]}"
-
-# --- 7c. Banned multi-word phrases ---
-
-for phrase in "${BANNED_PHRASES[@]}"; do
-  scan_pattern "banned-vocab" "\\b$phrase\\b" "${files[@]}"
-done
-
-# --- 7d. Takeaway announcements ---
-
-for pattern in "${TAKEAWAY_ANNOUNCEMENTS[@]}"; do
-  scan_pattern "takeaway-announcement" "$pattern" "${files[@]}"
-done
-
-# --- 7e. Punchline abstractions ---
-
-for pattern in "${PUNCHLINE_ABSTRACTIONS[@]}"; do
-  scan_pattern "punchline-abstraction" "$pattern" "${files[@]}"
-done
-
-# --- 8. Excessive em dashes (3+ in one file) ---
-
-for f in "${files[@]}"; do
-  em_count=$(rg -c '—' "$f" 2>/dev/null || echo 0)
-  if [[ "$em_count" -gt 3 ]]; then
-    ((total_hits++)) || true
-    printf "${YELLOW}%-24s${RESET} ${RED}%s em dashes${RESET}  ${CYAN}%s${RESET}\n" \
-      "[excessive-em-dash]" "$em_count" "$f"
-  fi
-done
-
-# --- 8b. Formatting tells ---
-# Counted per file rather than reported per line: one instance is a choice,
-# a page of them is a paste. Counts are matching lines, not occurrences.
-
-format_count() {
-  local category="$1" pattern="$2" threshold="$3" noun="$4" file="$5"
-  local n
-  n=$(rg -c "$pattern" "$file" 2>/dev/null || echo 0)
-  if [[ "$n" -gt "$threshold" ]]; then
-    ((total_hits++)) || true
-    printf "${YELLOW}%-24s${RESET} ${RED}%s %s${RESET}  ${CYAN}%s${RESET}\n" \
-      "[$category]" "$n" "$noun" "$file"
-  fi
+any_of() {
+  local IFS='|'
+  printf '%s' "$*"
 }
-
-for f in "${files[@]}"; do
-  # shellcheck disable=SC1112  # the curly quotes are the pattern, not syntax
-  format_count curly-quotes '[“”‘’]' 0 "lines with curly quotes" "$f"
-  format_count emoji-heading \
-    '^#{1,6} .*[\x{1F300}-\x{1FAFF}\x{2190}-\x{27BF}\x{FE0F}]' \
-    0 "emoji headings" "$f"
-  # Three consecutive capitalised words in a heading; "Signs of AI Writing"
-  # does not match, because the lowercase "of" breaks the run.
-  format_count title-case-heading '^#{1,6} ([A-Z][a-z]+ ){2,}[A-Z][a-z]+' \
-    0 "Title Case headings" "$f"
-  format_count bold-lead-in-list '^[[:space:]]*[-*] \*\*[^*]+\*\*:?' \
-    4 "bold lead-in bullets" "$f"
-  # Threshold 2 allows the pair of YAML frontmatter delimiters.
-  format_count thematic-break '^-{3,}$' 2 "horizontal rules" "$f"
-  # Arrows are left out: "38.6 → 45.8" is notation the caption rules recommend.
-  format_count unicode-decoration '[•▪►]|[\x{1D400}-\x{1D7FF}]' 0 \
-    "lines with Unicode bullets or maths-bold letters" "$f"
-done
-
-# --- 9. Superficial -ing phrases ---
 
 ing_pattern="\\b(highlighting|underscoring|emphasi[sz]ing|ensuring|"
 ing_pattern+="reflecting|symboli[sz]ing|contributing to|cultivating|"
 ing_pattern+="fostering|encompassing|showcasing|enhancing)\\b"
-scan_pattern "superficial-ing" "$ing_pattern" "${files[@]}"
-
-# --- 10. Vague attribution ---
 
 vague_pattern="(experts believe|industry observers|some critics argue|"
 vague_pattern+="several sources|observers have cited)"
-scan_pattern "vague-attribution" "$vague_pattern" "${files[@]}"
 
-# --- 11. Rule of three (balanced "X, Y, and Z" tricolons) ---
-# Heuristic: three short items (one to three words each) joined by two commas
-# and "and"/"or", the last ending the clause. Short items are what make a
-# tricolon rhetorical ("fast, reliable, and secure"); a list of clause-length
-# steps ("loaded the image, appended the vars, and recreated the gateway") is a
-# plain account and does not match. The first item must not follow a comma, so
-# four-item lists (the recommended fix) do not match on their last three.
-
+# Rule of three (balanced "X, Y, and Z" tricolons), a heuristic: three short
+# items (one to three words each) joined by two commas and "and"/"or", the last
+# ending the clause. Short items are what make a tricolon rhetorical ("fast,
+# reliable, and secure"); a list of clause-length steps ("loaded the image,
+# appended the vars, and recreated the gateway") is a plain account and does not
+# match. The first item must not follow a comma, so four-item lists (the
+# recommended fix) do not match on their last three.
 triad_item="[[:alnum:]'’-]+( [[:alnum:]'’-]+){0,2}"
 triad_pattern="(^|[^,] )${triad_item}, ${triad_item},? (and|or) ${triad_item}([.;:!?)]|$)"
-scan_pattern "rule-of-three" "$triad_pattern" "${files[@]}"
 
-# --- Summary ---
+rules() {
+  # A banned word that ends a hyphenated compound is a term, not vocabulary:
+  # "obfuscation-robust features" names a property.
+  scan banned-vocab "(^|[^-_[:alnum:]])($(any_of "${BANNED_VOCAB[@]}"))\\b"
+  scan banned-atmospheric "\\b($(any_of "${BANNED_ATMOSPHERIC[@]}"))\\b"
+  scan_phrases copula-avoidance "${COPULA_AVOIDANCE[@]}"
+  scan_phrases vague-connection "${VAGUE_CONNECTION[@]}"
+  scan_phrases filler-phrase "${FILLER_PHRASES[@]}"
+  scan_phrases sycophantic "${SYCOPHANTIC[@]}"
+  scan_phrases significance-puffery "${SIGNIFICANCE_PUFFERY[@]}"
+  scan_phrases negative-parallelism "${NEGATIVE_PARALLELISMS[@]}"
+  scan unnecessary-word "\\b($(any_of "${UNNECESSARY_WORDS[@]}"))\\b"
+  scan_phrases unnecessary-word "${UNNECESSARY_PHRASES[@]}"
+  scan unnecessary-word "$IMPERATIVE_NOTE"
+  scan_phrases banned-vocab "${BANNED_PHRASES[@]}"
+  scan takeaway-announcement "${TAKEAWAY_ANNOUNCEMENTS[@]}"
+  scan punchline-abstraction "${PUNCHLINE_ABSTRACTIONS[@]}"
 
-echo ""
-if [[ "$total_hits" -eq 0 ]]; then
-  printf '%b' "${BOLD}No AI writing patterns detected.${RESET}\n"
-else
-  printf "${BOLD}Found %d potential AI writing pattern(s).${RESET}\n" "$total_hits"
+  count excessive-em-dash '—' 3 "em dashes"
+  # shellcheck disable=SC1112  # the curly quotes are the pattern, not syntax
+  count curly-quotes '[“”‘’]' 0 "lines with curly quotes"
+  count emoji-heading '^#{1,6} .*[\x{1F300}-\x{1FAFF}\x{2190}-\x{27BF}\x{FE0F}]' \
+    0 "emoji headings"
+  # Three consecutive capitalised words in a heading; "Signs of AI Writing"
+  # does not match, because the lowercase "of" breaks the run.
+  count title-case-heading '^#{1,6} ([A-Z][a-z]+ ){2,}[A-Z][a-z]+' 0 "Title Case headings"
+  count bold-lead-in-list '^[[:space:]]*[-*] \*\*[^*]+\*\*:?' 4 "bold lead-in bullets"
+  # Threshold 2 allows the pair of YAML frontmatter delimiters.
+  count thematic-break '^-{3,}$' 2 "horizontal rules"
+  # Arrows are left out: "38.6 → 45.8" is notation the caption rules recommend.
+  count unicode-decoration '[•▪►]|[\x{1D400}-\x{1D7FF}]' 0 \
+    "lines with Unicode bullets or maths-bold letters"
+
+  scan superficial-ing "$ing_pattern"
+  scan vague-attribution "$vague_pattern"
+  scan rule-of-three "$triad_pattern"
+}
+
+if [[ $# -eq 0 ]]; then
+  echo "Usage: prose-lint.sh <file ...>" >&2
+  exit 1
 fi
 
-exit "$( [[ "$total_hits" -eq 0 ]] && echo 0 || echo 1 )"
+# Built before the scan, so a rule that fails to print stops the run instead of
+# leaving a short rule list that reports a clean file.
+rule_lines="$(set -e; rules)"
+
+# PERL_BADLANG=0: an ssh client's LC_* names a locale this host may lack, and perl warns.
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PERL_BADLANG=0 perl "$script_dir/prose-lint-scan.pl" "$@" <<<"$rule_lines"
