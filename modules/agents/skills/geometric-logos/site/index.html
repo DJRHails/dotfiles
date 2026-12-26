@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Geometric logos</title>
+<meta name="description" content="Ten logos rebuilt from circles and lines. Show the construction, scrub through the build, drag a circle and export the SVG.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='12' cy='16' r='11' fill='%23111'/%3E%3Ccircle cx='20' cy='16' r='11' fill='none' stroke='%23e0202b' stroke-width='1.5'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main class="bench">
+  <section class="stage" aria-label="Drawing">
+    <svg id="drawing" role="img" aria-labelledby="mark-title"></svg>
+    <header class="caption">
+      <h1 id="mark-title"></h1>
+      <p id="mark-logic"></p>
+    </header>
+    <p id="notice" class="notice" role="status"></p>
+    <div class="build">
+      <button id="play" type="button">Play build</button>
+      <input id="progress" type="range" min="0" max="1000" value="1000" aria-label="Build progress">
+    </div>
+  </section>
+
+  <aside class="panel" aria-label="Controls">
+    <fieldset class="switches">
+      <legend>Show</legend>
+      <label><input type="checkbox" id="show-guides" checked><span>Construction lines</span><kbd>L</kbd></label>
+      <label><input type="checkbox" id="show-ink" checked><span>Ink</span><kbd>I</kbd></label>
+      <label><input type="checkbox" id="show-nodes"><span>Join points</span><kbd>P</kbd></label>
+    </fieldset>
+
+    <section class="selected" id="selected" aria-live="polite"></section>
+
+    <section class="radii">
+      <h2>Circles by radius</h2>
+      <ol id="radii"></ol>
+    </section>
+
+    <div class="export">
+      <button type="button" id="download">Download SVG</button>
+      <button type="button" id="copy-mark">Copy definition</button>
+      <button type="button" id="reset" hidden>Reset edits</button>
+    </div>
+  </aside>
+
+  <nav class="rail" id="rail" aria-label="Logos"></nav>
+</main>
+<footer>Studies of existing logos, redrawn from circles and lines. The original designs belong to their creators.</footer>
+</body>
+</html>
