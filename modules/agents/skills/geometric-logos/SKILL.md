@@ -1,0 +1,93 @@
+---
+name: geometric-logos
+description: Design, replicate and edit logos built from circles, arcs and straight lines, with the construction lines as a layer you can show or hide. Use when asked to make a geometric or "golden ratio" style logo, rebuild a logo or animal mark from its construction circles, turn a raster logo into clean arc-based SVG, or show a logo's construction. Includes ten worked marks, a circle detector, an outline fitter, a scorer and an interactive bench (logos.hails.info). Not for illustration, gradients or freehand lettering.
+---
+
+# Geometric logos
+
+A mark is a set of named circles and lines, plus outlines that walk along them. The engine works
+out the exact crossings and writes SVG arcs, so the construction and the logo cannot drift apart.
+
+The bench at https://logos.hails.info/index.html shows ten worked marks. It toggles the construction lines,
+ink and join points, replays the build, lets you drag circles, and exports SVG. Its source is
+`site/`; run it locally with `python3 -m http.server -d site`.
+
+## Write a mark
+
+One file per mark in `site/marks/`, listed in `site/marks/index.js`. `panda.js` is the best
+example of tangent circles, `knot.js` of rotation and weaving, `rhino.js` of strokes, and
+`plane.js` of a grid.
+
+```js
+const PAW = 20; // one constant per radius family
+export default {
+  id: "leaf", title: "Leaf", logic: "Why it is built this way, in a sentence or two.",
+  view: [0, 0, 100, 100],
+  theme: { paper: "#fff", ink: "#111", guide: "#e0202b" },
+  curves: {
+    left: { centre: [35, 50], r: 30 },
+    right: { centre: [65, 50], r: 30 },
+  },
+  shapes: [{ name: "leaf", outline: [["+left", [50, 76]], ["+right", [50, 24], { round: 2 }]] }],
+};
+```
+
+**Curves** (define a curve before anything that refers to it):
+
+| definition | meaning |
+| --- | --- |
+| `{ centre, r }` | circle |
+| `{ concentric: "a", r }` or `{ concentric: "a", grow: 6 }` | same centre as `a` |
+| `{ tangentTo: ["a", "b"], r, near }` | circle of radius `r` touching both; `near` is its rough centre |
+| `{ through: [p, q], r, near }` | circle of radius `r` through two points |
+| `{ from, to }` | line |
+| `{ tangentTo: ["a", "b"], near }` | line touching both; `near` is its rough midpoint; a point may replace either name |
+| `{ parallel: "l", by }` | parallel line |
+
+**Outlines** are lists of `[curve, node, options?]`. `"+a"` follows circle `a` clockwise on
+screen, `"-a"` anticlockwise, `"l"` follows line `l`, and `"line"` is a straight segment. The node
+is roughly where that edge ends; the engine snaps it to the nearest crossing with the next edge.
+`{ round: 3 }` rounds that corner. An outline that is just `"a"` is the whole circle.
+A shape may also have `holes: [outline, ...]`, or `stroke`, `open: true`, `start` and `cap` for line art.
+
+Render with `node scripts/render.mjs --guides --nodes --out DIR [mark.js]`. A warning that two
+curves miss each other means a join is wrong: use `tangentTo` rather than nudging numbers.
+
+## Design logic to aim for
+
+- **Few radii.** Measured on professional marks, sizes repeat: the panda's ears and paws are one
+  circle, and the fox's back, nape and ribs are another. Name each family as a constant.
+- **Tangent joins.** Where a curve should flow, the two circles touch (centre distance equals the
+  sum or difference of the radii). Where it should turn sharply, they cross.
+- **A scale, if one helps.** The rhino's six sizes are 64 × 1.618ⁿ and the plane's ring is 2:3.
+  Don't claim a golden ratio that the numbers don't show.
+- **Constant gaps.** Negative-space cuts are concentric offsets of the curve they run beside.
+- **Straight against round.** Limbs, ground and grid stay straight so the arcs read.
+- Check it at 24 px with the lines hidden. The construction justifies nothing if the silhouette fails.
+
+## Replicate a reference
+
+Work in the reference's own pixel coordinates, so scoring needs no alignment.
+
+1. **Recover the circles**, if the image shows them. Use `--guide tone` for grey guides, and lower
+   `--min-coverage` to about 0.45 when artwork hides much of a circle. The report lists repeated
+   radii and tangent pairs, which are the logic to encode. Check any circle with coverage below
+   about 0.7 against the overlay before you trust it.
+   `scripts/detect_construction.py ref.png --out circles.json --overlay circles.png`
+2. **Explain the outline** as arcs and lines, snapping to those circles. Without guides, leave out
+   `--circles`; it infers the arcs. Use `--light-ink` for a pale mark on a dark ground.
+   `scripts/fit_outline.py ref.png --circles circles.json --overlay fit.png`
+3. **Write the mark by hand from that output.** Merge near-equal radii into constants, replace
+   near-tangent pairs with `tangentTo`, and drop spans under about 2 px (they are blur).
+4. **Score it.** `scripts/compare.py ref.png out/mark.svg --overlay diff.png` draws missing ink red
+   and extra ink blue. Look at the picture as well as the number: a thin even fringe is
+   antialiasing, but a one-sided fringe means a shifted circle. The ten worked marks score 0.92 to
+   0.99 overlap, the lowest being the smallest references.
+
+`--crop` and `--mask` exclude captions and arrows. Replicas of other people's logos are for study:
+say so wherever they are shown, and design something new for real use.
+
+## Publish
+
+`scripts/publish.sh` syncs `site/` to the public bench. Tests: `node --test
+tests/geometric-logos.test.mjs` from the dotfiles root.
