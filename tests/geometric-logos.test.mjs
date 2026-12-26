@@ -12,6 +12,7 @@ const { construct } = await import(`${site}/engine/construct.js`);
 const geo = await import(`${site}/engine/geometry.js`);
 const { renderSvg } = await import(`${site}/engine/render.js`);
 const { marks } = await import(`${site}/marks/index.js`);
+const { contrast, pageColours, parseHex } = await import(`${site}/colour.js`);
 
 const near = (actual, expected, slack = 1e-6) =>
   assert.ok(Math.abs(actual - expected) <= slack, `expected ${expected}, got ${actual}`);
@@ -130,6 +131,42 @@ test("the renderer exits 1 when a join misses, so a broken mark is not published
   assert.equal(status, 1);
 });
 
+test("lines mode traces every edge and fills nothing", () => {
+  const box = markOf({ a: { centre: [50, 50], r: 20 }, hole: { centre: [50, 50], r: 5 } }, "a", { holes: ["hole"] });
+  const svg = renderSvg(box, { paper: false, lineWeight: 5 });
+  assert.match(svg, /fill="none" stroke="#000" stroke-width="1"/);
+  assert.equal(svg.includes('fill="#000"'), false);
+});
+
+test("lines mode outlines a stroke's band, closing square ends", () => {
+  const bar = { open: true, start: [10, 50], stroke: 8 };
+  const outlined = (cap) => renderSvg(markOf({}, [["line", [90, 50]]], { ...bar, cap }), { paper: false, lineWeight: 5 });
+  const square = outlined("butt");
+  assert.match(square, /stroke="#fff" stroke-width="9"/);
+  assert.match(square, /stroke="#000" stroke-width="7"/);
+  assert.ok(square.includes("M10 50L9 50") && square.includes("M90 50L91 50"));
+  assert.equal(outlined("round").includes("M10 50L9 50"), false);
+});
+
+test("a shape's tone sets its opacity", () => {
+  const toned = (tone) => renderSvg(markOf(lens, lensOutline, { tone }));
+  assert.match(toned(0.4), /<g opacity="0.4"><path/);
+  assert.equal(toned(undefined).includes("opacity"), false);
+});
+
+test("typed colours are normalised or refused", () => {
+  assert.deepEqual(["#ABC", " 1a2b3c ", "#12", "red", ""].map(parseHex), ["#aabbcc", "#1a2b3c", null, null, null]);
+});
+
+test("the page stays readable on any choice of colours", () => {
+  const values = ["#000000", "#777777", "#ffffff", "#ffe000", "#1030d0"];
+  for (const paper of values) for (const ink of values) for (const guide of values) {
+    const { text, accent } = pageColours({ paper, ink, guide });
+    assert.ok(contrast(text, paper) >= 4.5, `text ${text} on ${paper}`);
+    assert.ok(contrast(accent, paper) >= 2.5, `accent ${accent} on ${paper}`);
+  }
+});
+
 test("curves that miss each other are reported", () => {
   const apart = { a: { centre: [20, 50], r: 10 }, b: { centre: [60, 50], r: 20 } };
   const { warnings, worstGap } = construct(markOf(apart, [["+a", [30, 50]], ["+b", [40, 50]]]));
@@ -142,6 +179,7 @@ for (const mark of marks) {
     const built = construct(mark);
     assert.ok(built.worstGap < 1, `worst gap ${built.worstGap}`);
     assert.ok(built.shapes.every((shape) => !shape.d.includes("NaN")));
+    assert.ok(Object.values(mark.theme).every((colour) => parseHex(colour) === colour), "theme needs #rrggbb");
     for (const { curve, from, to } of built.segments) {
       if (!curve) continue;
       near(geo.distance(from, curve.c), curve.r, 0.51);

@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// Render marks to SVG: render.mjs [--guides] [--nodes] [--no-ink] [--out DIR] [mark.js ...]
+// Render marks to SVG: render.mjs [--guides] [--nodes] [--no-ink] [--lines] [--out DIR] [mark.js ...]
 // Exits 1 if a mark fails or has a join that misses, so publish.sh can use it as a gate.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
 import { construct } from "../site/engine/construct.js";
-import { renderSvg } from "../site/engine/render.js";
+import { LINE_WEIGHT, renderSvg } from "../site/engine/render.js";
 import { marks } from "../site/marks/index.js";
 
 const { values, positionals } = parseArgs({
@@ -15,6 +15,7 @@ const { values, positionals } = parseArgs({
     guides: { type: "boolean", default: false },
     nodes: { type: "boolean", default: false },
     "no-ink": { type: "boolean", default: false },
+    lines: { type: "boolean", default: false },
     out: { type: "string", default: "." },
   },
 });
@@ -28,7 +29,12 @@ for (const mark of chosen) {
   const file = resolve(values.out, `${mark.id}.svg`);
   try {
     const built = construct(mark);
-    writeFileSync(file, renderSvg(mark, { guides: values.guides, nodes: values.nodes, ink: !values["no-ink"] }));
+    writeFileSync(file, renderSvg(mark, {
+      guides: values.guides,
+      nodes: values.nodes,
+      ink: !values["no-ink"],
+      lineWeight: values.lines ? LINE_WEIGHT : 0,
+    }));
     const arcs = built.segments.filter((s) => s.curve).length;
     console.log(`${mark.id}: ${Object.keys(built.curves).length} curves, ${arcs} arcs, ${built.segments.length - arcs} lines -> ${file}`);
     for (const warning of built.warnings) console.warn(`  warning: ${warning}`);

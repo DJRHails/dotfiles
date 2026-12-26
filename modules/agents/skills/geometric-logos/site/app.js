@@ -1,13 +1,16 @@
+import { pageColours, parseHex } from "./colour.js";
 import { construct } from "./engine/construct.js";
 import { distance } from "./engine/geometry.js";
-import { guideElement, renderSvg, shapeElement } from "./engine/render.js";
-import { marks } from "./marks/index.js";
+import { guideElement, inkElements, LINE_WEIGHT, renderSvg } from "./engine/render.js";
+import { marks, originals, studies } from "./marks/index.js";
 
 const $ = (id) => document.getElementById(id);
 const drawing = $("drawing");
 const BUILD_SECONDS = 5;
+/** The narrow layout in style.css, where the page scrolls instead of the logo strip. */
+const stacked = matchMedia("(max-width: 56rem)");
 
-const state = { mark: null, built: null, selected: null, hovered: null, progress: 1, edited: false, linkEqual: true };
+const state = { mark: null, built: null, selected: null, hovered: null, progress: 1, linkEqual: true, colours: null };
 let playing = 0;
 
 const words = (name) => name.replace(/([A-Z])/g, " $1").replace(/(\d+)$/, " $1").toLowerCase();
@@ -28,6 +31,9 @@ function traceElement({ curve, sweep, large, from, to }) {
   return `<path class="trace" d="${d}" pathLength="1"/>`;
 }
 
+/** Zero while the mark is filled. */
+const lineWeight = () => ($("draw-lines").checked ? $("weight").valueAsNumber : 0);
+
 function draw() {
   const { mark, built } = state;
   drawing.setAttribute("viewBox", mark.view.join(" "));
@@ -35,7 +41,7 @@ function draw() {
   const guides = Object.entries(built.curves);
   const nodes = built.nodes.map(([x, y]) => `<circle class="node" cx="${x}" cy="${y}" r="${3 * px}"/>`);
   drawing.innerHTML = [
-    `<g class="ink">${built.shapes.map((shape) => shapeElement(shape, mark.theme.ink)).join("")}</g>`,
+    `<g class="ink">${inkElements(mark, built, "var(--ink)", lineWeight())}</g>`,
     `<g class="guides" stroke-width="${px}">${guides.map(([name, curve]) => guideElement(name, curve, mark.view, ' class="guide" pathLength="1"')).join("")}</g>`,
     `<g class="traces" stroke-width="${2.5 * px}">${built.segments.map(traceElement).join("")}</g>`,
     `<g class="nodes" stroke-width="${1.25 * px}">${nodes.join("")}</g>`,
@@ -108,6 +114,11 @@ function play() {
   playing = requestAnimationFrame(step);
 }
 
+function showFinished() {
+  stop();
+  state.progress = 1;
+}
+
 // ---- editing -------------------------------------------------------------
 
 const sizeKey = (definition) => ("r" in definition ? "r" : "grow" in definition ? "grow" : null);
@@ -128,7 +139,7 @@ function edit(change) {
     const limit = Math.max(...candidate.view.slice(2)) * 0.02;
     if (built.worstGap > limit) throw new Error("gap");
     followHints(candidate, built);
-    Object.assign(state, { mark: candidate, built, edited: true });
+    Object.assign(state, { mark: candidate, built });
     $("notice").textContent = "";
   } catch {
     $("notice").textContent = "The outline can’t close past this point.";
@@ -260,37 +271,59 @@ function hover(name) {
   drawFocus();
 }
 
+// ---- colours --------------------------------------------------------------
+
+function paint(theme) {
+  state.mark.theme = { ...theme };
+  const root = document.documentElement;
+  const { dark, text, accent } = pageColours(theme);
+  const values = { ...theme, "ink-text": text, accent };
+  for (const [name, value] of Object.entries(values)) root.style.setProperty(`--${name}`, value);
+  root.style.colorScheme = dark ? "dark" : "light";
+  for (const input of $("colours").querySelectorAll("input")) input.value = theme[input.dataset.colour];
+  $("reset-colours").hidden = !state.colours;
+}
+
+/** Chosen colours stay on from logo to logo until they are reset. */
+function onColour(event) {
+  const { colour } = event.target.dataset;
+  const value = parseHex(event.target.value);
+  if (value) state.colours = { ...state.mark.theme, [colour]: value };
+  paint(state.colours ?? state.mark.theme);
+}
+
+function resetColours() {
+  state.colours = null;
+  paint(marks.find((mark) => mark.id === state.mark.id).theme);
+}
+
 // ---- marks and routing ---------------------------------------------------
 
 function open(id) {
   stop();
   const mark = marks.find((each) => each.id === id) ?? marks[0];
-  Object.assign(state, { mark: structuredClone(mark), built: construct(mark), selected: null, hovered: null, progress: 1, edited: false });
-  const root = document.documentElement;
-  for (const key of ["paper", "ink", "guide"]) root.style.setProperty(`--${key}`, mark.theme[key]);
-  root.dataset.ground = isDark(mark.theme.paper) ? "dark" : "light";
+  Object.assign(state, { mark: structuredClone(mark), built: construct(mark), selected: null, hovered: null, progress: 1 });
+  paint(state.colours ?? mark.theme);
   $("mark-title").textContent = mark.title;
   $("mark-logic").textContent = mark.logic;
   $("notice").textContent = "";
   $("reset").hidden = true;
-  for (const link of $("rail").children) link.toggleAttribute("aria-current", link.dataset.id === mark.id);
-  for (const link of $("rail").querySelectorAll("[data-shape]")) recolour(link);
+  for (const link of $("rail").querySelectorAll("a")) {
+    const current = link.dataset.id === mark.id;
+    link.toggleAttribute("aria-current", current);
+    if (current && !stacked.matches) link.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
   draw();
   listRadii();
   inspect();
 }
 
-const isDark = (hex) => parseInt(hex.slice(1, 3), 16) + parseInt(hex.slice(3, 5), 16) + parseInt(hex.slice(5, 7), 16) < 382;
-
 /** Rail thumbnails take the page's text colour, so they read on any paper. */
-function recolour(path) {
-  if (path.getAttribute("stroke")) path.setAttribute("stroke", "var(--ink-text)");
-  else path.setAttribute("fill", "var(--ink-text)");
-}
-
 function fillRail() {
-  $("rail").innerHTML = marks.map((mark) =>
-    `<a href="#${mark.id}" data-id="${mark.id}" title="${mark.title}">${renderSvg(mark, { paper: false })}</a>`).join("");
+  const thumbnail = (mark) => renderSvg({ ...mark, theme: { ...mark.theme, ink: "var(--ink-text)" } }, { paper: false });
+  const link = (mark) => `<a href="#${mark.id}" data-id="${mark.id}" title="${mark.title}">${thumbnail(mark)}</a>`;
+  const group = (name, list) => `<section style="--count:${list.length}"><h2>${name}</h2><div>${list.map(link).join("")}</div></section>`;
+  $("rail").innerHTML = group("Originals", originals) + group("Studies", studies);
 }
 
 function step(by) {
@@ -305,7 +338,8 @@ function download() {
     ink: $("show-ink").checked,
     guides: $("show-guides").checked,
     nodes: $("show-nodes").checked,
-    paper: false,
+    paper: $("with-paper").checked,
+    lineWeight: lineWeight(),
   });
   const link = document.createElement("a");
   link.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
@@ -329,10 +363,12 @@ async function copyMark(event) {
 
 function onKey(event) {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
-  if (event.target.matches("input[type=number], input[type=range]")) return;
+  if (event.target.matches("input:not([type=checkbox], [type=radio])")) return;
   const toggles = { l: "show-guides", i: "show-ink", p: "show-nodes" };
   const key = event.key.toLowerCase();
   if (toggles[key]) $(toggles[key]).click();
+  else if (key === "f") $($("draw-lines").checked ? "draw-fill" : "draw-lines").click();
+  else if (event.target.matches("input[type=radio]")) return;
   else if (key === "arrowright") step(1);
   else if (key === "arrowleft") step(-1);
   else if (key === "escape") select(null);
@@ -357,11 +393,23 @@ function onField(event) {
 
 for (const id of ["show-guides", "show-ink", "show-nodes"]) {
   $(id).addEventListener("change", () => {
-    stop();
-    state.progress = 1;
+    showFinished();
     applyProgress();
   });
 }
+$("weight").value = LINE_WEIGHT;
+$("weight").addEventListener("input", draw);
+for (const id of ["draw-fill", "draw-lines"]) {
+  $(id).addEventListener("change", () => {
+    $("weight-row").hidden = !$("draw-lines").checked;
+    showFinished();
+    draw();
+  });
+}
+// A text field commits on Enter or blur; the colour picker repaints as it moves.
+$("colours").addEventListener("change", onColour);
+$("colours").addEventListener("input", (event) => event.target.type === "color" && onColour(event));
+$("reset-colours").addEventListener("click", resetColours);
 $("play").addEventListener("click", play);
 $("progress").addEventListener("input", (event) => {
   stop();

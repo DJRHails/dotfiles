@@ -49,8 +49,11 @@ screen, `"-a"` anticlockwise, `"l"` follows line `l`, and `"line"` is a straight
 is roughly where that edge ends; the engine snaps it to the nearest crossing with the next edge.
 `{ round: 3 }` rounds that corner. An outline that is just `"a"` is the whole circle.
 A shape may also have `holes: [outline, ...]`, or `stroke`, `open: true`, `start` and `cap` for line art.
+`tone` (0 to 1) sets a shape's opacity, for facets that catch the light differently. Shapes that
+touch should be one outline, or their shared edges show when the mark is drawn as lines.
 
-Render with `node scripts/render.mjs --guides --nodes --out DIR [mark.js]`. A warning that two
+Render with `node scripts/render.mjs --guides --nodes --out DIR [mark.js]`, and add `--lines` for
+the outline instead of the fill. A warning that two
 curves miss each other means a join is wrong, and the script exits 1: use `tangentTo` rather than
 nudging numbers.
 

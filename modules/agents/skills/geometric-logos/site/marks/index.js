@@ -9,4 +9,8 @@ import spaceship from "./spaceship.js";
 import stag from "./stag.js";
 import wolf from "./wolf.js";
 
-export const marks = [seal, fox, panda, wolf, spaceship, knot, plane, stag, greyhound, rhino];
+/** Designed with this skill. */
+export const originals = [];
+/** Existing logos, redrawn to learn from. */
+export const studies = [seal, fox, panda, wolf, spaceship, knot, plane, stag, greyhound, rhino];
+export const marks = [...originals, ...studies];

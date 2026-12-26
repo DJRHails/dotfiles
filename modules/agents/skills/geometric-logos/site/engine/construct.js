@@ -191,6 +191,7 @@ export function construct(mark) {
       name: shape.name,
       lettering: shape.lettering ?? false,
       stroke: shape.stroke ?? 0,
+      tone: shape.tone ?? 1,
       cap: shape.cap ?? "round",
       d: traced.map((t) => t.d).join(""),
       outlines: traced,

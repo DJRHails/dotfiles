@@ -28,11 +28,29 @@
   </section>
 
   <aside class="panel" aria-label="Controls">
+    <fieldset class="finish">
+      <legend>Draw as</legend>
+      <div class="choice">
+        <label><input type="radio" name="finish" value="fill" id="draw-fill" checked><span>Fill</span></label>
+        <label><input type="radio" name="finish" value="lines" id="draw-lines"><span>Lines</span></label>
+      </div>
+      <kbd>F</kbd>
+      <label class="weight" id="weight-row" hidden>Line weight<input type="range" id="weight" min="1" max="10" step="0.5"></label>
+    </fieldset>
+
     <fieldset class="switches">
       <legend>Show</legend>
       <label><input type="checkbox" id="show-guides" checked><span>Construction lines</span><kbd>L</kbd></label>
       <label><input type="checkbox" id="show-ink" checked><span>Ink</span><kbd>I</kbd></label>
       <label><input type="checkbox" id="show-nodes"><span>Join points</span><kbd>P</kbd></label>
+    </fieldset>
+
+    <fieldset class="colours" id="colours">
+      <legend>Colours</legend>
+      <div class="colour"><input type="color" data-colour="paper" aria-label="Pick background"><label for="hex-paper">Background</label><input type="text" id="hex-paper" data-colour="paper" maxlength="7" spellcheck="false" autocomplete="off"></div>
+      <div class="colour"><input type="color" data-colour="ink" aria-label="Pick ink"><label for="hex-ink">Ink</label><input type="text" id="hex-ink" data-colour="ink" maxlength="7" spellcheck="false" autocomplete="off"></div>
+      <div class="colour"><input type="color" data-colour="guide" aria-label="Pick construction lines"><label for="hex-guide">Construction lines</label><input type="text" id="hex-guide" data-colour="guide" maxlength="7" spellcheck="false" autocomplete="off"></div>
+      <button type="button" id="reset-colours" hidden>Reset colours</button>
     </fieldset>
 
     <section class="selected" id="selected" aria-live="polite"></section>
@@ -43,6 +61,7 @@
     </section>
 
     <div class="export">
+      <label class="tick"><input type="checkbox" id="with-paper">Include background in the SVG</label>
       <button type="button" id="download">Download SVG</button>
       <button type="button" id="copy-mark">Copy definition</button>
       <button type="button" id="reset" hidden>Reset edits</button>

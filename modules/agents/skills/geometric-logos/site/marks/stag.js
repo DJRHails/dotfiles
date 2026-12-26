@@ -36,16 +36,9 @@ export default {
   },
   shapes: [
     {
-      name: "antlers",
-      outline: [["-antlerOuter", [170, ANTLER[1]]], ["line", [165, ANTLER[1]]], ["+antlerInner", [79, ANTLER[1]]], ["line", [74, ANTLER[1]]]],
-    },
-    {
-      name: "tines",
-      outline: [["-tineOuter", [151, TINE[1]]], ["line", [147, TINE[1]]], ["+tineInner", [97, TINE[1]]], ["line", [93, TINE[1]]]],
-    },
-    {
-      name: "head and body",
+      name: "antlers, head and body",
       outline: [
+        ["-antlerOuter", [NECK, 432.1]],
         ["neck", [NECK, 474]],
         ["-chest", [FORELEG, 491.4]],
         ["foreleg", [FORELEG, HOOF]],
@@ -65,8 +58,17 @@ export default {
         ["line", [137, 448.8], { round: 5 }],
         ["line", [149.8, 448.4], { round: 2.2 }],
         ["line", [143.4, 440.6], { round: 12 }],
-        ["line", [130.2, 432.2]],
-        ["line", [NECK, 430]],
+        ["line", [130.2, 431.7]],
+        ["-antlerOuter", [169.8, ANTLER[1]]],
+        ["line", [164.8, ANTLER[1]]],
+        ["+antlerInner", [140.4, 423.3]],
+        ["-tineOuter", [151.4, TINE[1]]],
+        ["line", [147.4, TINE[1]]],
+        ["+tineInner", [96.6, TINE[1]]],
+        ["line", [92.6, TINE[1]]],
+        ["-tineOuter", [103.6, 423.3]],
+        ["+antlerInner", [79.2, ANTLER[1]]],
+        ["line", [74.2, ANTLER[1]]],
       ],
     },
     {
