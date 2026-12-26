@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Render marks to SVG: render.mjs [--guides] [--nodes] [--no-ink] [--out DIR] [mark.js ...]
+// Exits 1 if a mark fails or has a join that misses, so publish.sh can use it as a gate.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -31,6 +32,7 @@ for (const mark of chosen) {
     const arcs = built.segments.filter((s) => s.curve).length;
     console.log(`${mark.id}: ${Object.keys(built.curves).length} curves, ${arcs} arcs, ${built.segments.length - arcs} lines -> ${file}`);
     for (const warning of built.warnings) console.warn(`  warning: ${warning}`);
+    if (built.warnings.length) failed = true;
   } catch (error) {
     failed = true;
     console.error(`${mark.id}: ${error.message}`);

@@ -18,6 +18,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from reference_image import read_reference
 from skimage import measure
 
 GUIDE_COST, LINE_COST, ARC_COST = 7.0, 10.0, 15.0
@@ -158,9 +159,7 @@ def main() -> None:
     parser.add_argument("--overlay", type=Path)
     args = parser.parse_args()
 
-    bgr = cv2.imread(str(args.image))
-    if bgr is None:
-        raise SystemExit(f"cannot read image: {args.image}")
+    bgr = read_reference(args.image, paper=0 if args.light_ink else 255)
     tone = tone_image(bgr[..., ::-1], not args.light_ink)
     if args.crop:
         x0, y0, x1, y1 = args.crop

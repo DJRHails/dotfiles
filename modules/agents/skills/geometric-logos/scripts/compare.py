@@ -19,9 +19,17 @@ from pathlib import Path
 import cv2
 import numpy as np
 import resvg_py
+from reference_image import read_reference
 from scipy import ndimage
 
 SCALE = 4
+CONSTRUCTION_LAYER = re.compile(
+    r"""(?xs)                          # verbose, dot matches newlines
+    <g\ class="construction"[^>]*>     # guides or join points, as site/engine/render.js writes them
+    .*?                                # neither group nests another <g>
+    </g>
+    """
+)
 
 
 def ink_of_reference(bgr: np.ndarray, light_ink: bool, level: float) -> np.ndarray:
@@ -42,6 +50,7 @@ def ink_of_mark(svg: str, width: int, height: int) -> np.ndarray:
     """Rasterise on the reference grid; pixel centres sit half a pixel off the SVG origin."""
     svg = re.sub(r'viewBox="[^"]*"', f'viewBox="-0.5 -0.5 {width} {height}"', svg, count=1)
     svg = re.sub(r"<rect[^>]*/>", "", svg, count=1)
+    svg = CONSTRUCTION_LAYER.sub("", svg)
     png = resvg_py.svg_to_bytes(svg_string=svg, width=width * SCALE, height=height * SCALE)
     return cv2.imdecode(np.frombuffer(bytes(png), np.uint8), cv2.IMREAD_UNCHANGED)[..., 3] > 127
 
@@ -77,9 +86,7 @@ def main() -> None:
     parser.add_argument("--min-overlap", type=float, help="exit 1 below this overlap")
     args = parser.parse_args()
 
-    bgr = cv2.imread(str(args.reference))
-    if bgr is None:
-        raise SystemExit(f"cannot read image: {args.reference}")
+    bgr = read_reference(args.reference, paper=0 if args.light_ink else 255)
     height, width = bgr.shape[:2]
     x0, y0, x1, y1 = args.crop or (0, 0, width, height)
     keep = np.zeros((height * SCALE, width * SCALE), bool)

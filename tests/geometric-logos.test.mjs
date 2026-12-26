@@ -1,6 +1,11 @@
 // Tests for the geometric-logos skill's construction engine. Run: node --test tests/geometric-logos.test.mjs
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 const site = "../modules/agents/skills/geometric-logos/site";
 const { construct } = await import(`${site}/engine/construct.js`);
@@ -74,6 +79,55 @@ test("mistakes in a mark fail with the shape or curve named", () => {
   assert.throws(() => construct(markOf({ a: { radius: 3 } }, "a")), /curve "a" has no recognised definition/);
   const huge = [["+a", [52, 68], { round: 90 }], ["+b", [52, 31]]];
   assert.throws(() => construct(markOf(lens, huge)), /no fillet of radius 90/);
+});
+
+test("a curve without a usable size fails instead of drawing NaN", () => {
+  const base = { centre: [50, 50], r: 5 };
+  const broken = [{ centre: [50, 50] }, { concentric: "base" }, { concentric: "base", grow: -9 }];
+  for (const definition of broken) {
+    assert.throws(() => construct(markOf({ base, bad: definition }, "base")), /curve "bad" has no usable size/);
+  }
+  const lines = { l: { from: [0, 0], to: [10, 0] }, bad: { parallel: "l" } };
+  assert.throws(() => construct(markOf({ base, ...lines }, "base")), /curve "bad" has no usable size/);
+});
+
+test("outlines that would draw nothing or fold back fail", () => {
+  assert.throws(() => construct(markOf(lens, [["+a", [40, 30]]])), /shape "shape": one edge cannot close/);
+  const square = (round) => [[10, 0], [10, 10], [0, 10], [0, 0]].map((corner) => ["line", corner, { round }]);
+  assert.doesNotThrow(() => construct(markOf({}, square(4))));
+  assert.throws(() => construct(markOf({}, square(8))), /rounding is longer than edge 1/);
+  // A post 10 wide under a circular cap: two radii of 6 cannot both fit along the cap.
+  const post = {
+    cap: { centre: [50, 50], r: 20 },
+    left: { from: [45, 0], to: [45, 80] },
+    right: { from: [55, 0], to: [55, 80] },
+  };
+  const capped = (round) =>
+    [["left", [45, 31], { round }], ["+cap", [55, 31], { round }], ["right", [55, 70]], ["line", [45, 70]]];
+  assert.doesNotThrow(() => construct(markOf(post, capped(3))));
+  assert.throws(() => construct(markOf(post, capped(6))), /rounding is longer than edge 2 \("\+cap"\)/);
+});
+
+test("path data follows the arcs, cuts the holes and leaves open strokes open", () => {
+  const box = { a: { centre: [50, 50], r: 20 }, hole: { centre: [50, 50], r: 5 } };
+  const drawn = (curves, outline, extra) => construct(markOf(curves, outline, extra)).shapes[0].d;
+  assert.equal(drawn(lens, lensOutline), "M50 32.679A20 20 0 0 1 50 67.321A20 20 0 0 1 50 32.679Z");
+  assert.equal(drawn(box, "a", { holes: ["hole"] }),
+    "M30 50A20 20 0 0 1 70 50A20 20 0 0 1 30 50ZM45 50A5 5 0 0 1 55 50A5 5 0 0 1 45 50Z");
+  assert.equal(drawn(box, [["-a", [50, 70]]], { open: true, start: [50, 30], stroke: 2 }),
+    "M50 30A20 20 0 0 0 50 70");
+});
+
+test("the renderer exits 1 when a join misses, so a broken mark is not published", () => {
+  const folder = mkdtempSync(join(tmpdir(), "geometric-logos-"));
+  const apart = { a: { centre: [20, 50], r: 10 }, b: { centre: [60, 50], r: 20 } };
+  const file = join(folder, "apart.mjs");
+  writeFileSync(file, `export default ${JSON.stringify(markOf(apart, [["+a", [30, 50]], ["+b", [40, 50]]]))}`);
+  const script = fileURLToPath(new URL(`${site}/../scripts/render.mjs`, import.meta.url));
+  const { status, stderr } = spawnSync(process.execPath, [script, "--out", folder, file], { encoding: "utf8" });
+  rmSync(folder, { recursive: true });
+  assert.match(stderr, /miss each other/);
+  assert.equal(status, 1);
 });
 
 test("curves that miss each other are reported", () => {

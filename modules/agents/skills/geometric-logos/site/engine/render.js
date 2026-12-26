@@ -23,7 +23,10 @@ export function shapeElement(shape, ink) {
   return `<path data-shape="${shape.name}" d="${shape.d}" fill="${ink}" fill-rule="evenodd"/>`;
 }
 
-/** Options: ink (bool), guides (bool), nodes (bool), paper (bool). */
+/**
+ * Options: ink (bool), guides (bool), nodes (bool), paper (bool).
+ * scripts/compare.py drops the class="construction" groups, so they never score as ink.
+ */
 export function renderSvg(mark, options = {}) {
   const { ink = true, guides = false, nodes = false, paper = true } = options;
   const built = construct(mark);
@@ -34,11 +37,11 @@ export function renderSvg(mark, options = {}) {
   if (ink) parts.push(...built.shapes.map((shape) => shapeElement(shape, mark.theme.ink)));
   if (guides) {
     const lines = Object.entries(built.curves).map(([name, curve]) => guideElement(name, curve, mark.view));
-    parts.push(`<g fill="none" stroke="${mark.theme.guide}" stroke-width="${n(hair)}">${lines.join("")}</g>`);
+    parts.push(`<g class="construction" fill="none" stroke="${mark.theme.guide}" stroke-width="${n(hair)}">${lines.join("")}</g>`);
   }
   if (nodes) {
     const dots = built.nodes.map(([cx, cy]) => `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(hair * 2)}"/>`);
-    parts.push(`<g fill="${mark.theme.paper}" stroke="${mark.theme.guide}" stroke-width="${n(hair)}">${dots.join("")}</g>`);
+    parts.push(`<g class="construction" fill="${mark.theme.paper}" stroke="${mark.theme.guide}" stroke-width="${n(hair)}">${dots.join("")}</g>`);
   }
   return `${parts.join("")}</svg>`;
 }

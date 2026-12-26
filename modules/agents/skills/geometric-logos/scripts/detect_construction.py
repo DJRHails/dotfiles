@@ -5,7 +5,7 @@
 # ///
 """Recover the construction circles drawn over a logo reference image.
 
-Finds the thin guide lines (coloured, or a faint tone against the artwork), then runs
+Finds the thin guide lines (red, or any tone that stands out from the artwork), then runs
 RANSAC over their pixels: three pixels propose a circle, and the share of its visible
 circumference that lands on guide pixels scores it. Survivors are refined by least squares.
 
@@ -18,6 +18,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from reference_image import read_reference
 from scipy import ndimage
 
 SAMPLES_PER_CIRCLE = 180
@@ -98,6 +99,9 @@ def detect(strength: np.ndarray, args: argparse.Namespace) -> list[dict]:
         ok = np.isfinite(circles).all(1)
         ok &= (circles[:, 2] > args.min_radius) & (circles[:, 2] < args.max_radius)
         circles = circles[ok]
+        if not len(circles):
+            misses += 1
+            continue
         cover, visible = coverage(circles, distance, 1.0)
         cover[visible < 0.12] = 0
         # Prefer long arcs: a short arc reaches high coverage by luck.
@@ -143,7 +147,12 @@ def relations(circles: np.ndarray, slack: float) -> list[str]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("image", type=Path)
-    parser.add_argument("--guide", choices=["chroma", "tone"], default="chroma")
+    parser.add_argument(
+        "--guide",
+        choices=["chroma", "tone"],
+        default="chroma",
+        help="chroma: red guides only; tone: any other colour, or grey",
+    )
     parser.add_argument("--threshold", type=float, default=35)
     parser.add_argument("--crop", type=int, nargs=4, metavar=("X0", "Y0", "X1", "Y1"))
     parser.add_argument("--min-radius", type=float, default=6)
@@ -155,9 +164,7 @@ def main() -> None:
     parser.add_argument("--overlay", type=Path, help="write a 3x image with the circles drawn")
     args = parser.parse_args()
 
-    bgr = cv2.imread(str(args.image))
-    if bgr is None:
-        raise SystemExit(f"cannot read image: {args.image}")
+    bgr = read_reference(args.image)
     strength = guide_strength(bgr[..., ::-1], args.guide)
     if args.crop:
         x0, y0, x1, y1 = args.crop
@@ -165,11 +172,15 @@ def main() -> None:
         keep[y0:y1, x0:x1] = 1
         strength = strength * keep
     found = detect(strength, args)
+    if not found:
+        raise SystemExit(
+            "no guide circles found: try --guide tone if the guides are not red, "
+            "or lower --threshold or --min-coverage"
+        )
     for i, item in enumerate(found):
         print(i, item["circle"], "coverage", item["coverage"], "visible", item["visible"])
-    if found:
-        circles = np.array([item["circle"] for item in found])
-        print("\n".join(relations(circles, slack=0.5)))
+    circles = np.array([item["circle"] for item in found])
+    print("\n".join(relations(circles, slack=0.5)))
     if args.out:
         args.out.write_text(json.dumps(found, indent=1))
     if args.overlay:

@@ -15,8 +15,8 @@ ink and join points, replays the build, lets you drag circles, and exports SVG. 
 ## Write a mark
 
 One file per mark in `site/marks/`, listed in `site/marks/index.js`. `panda.js` is the best
-example of tangent circles, `knot.js` of rotation and weaving, `rhino.js` of strokes, and
-`plane.js` of a grid.
+example of repeated radii, `greyhound.js` of `tangentTo`, `knot.js` of rotation and weaving,
+`rhino.js` of strokes, and `plane.js` of a grid.
 
 ```js
 const PAW = 20; // one constant per radius family
@@ -51,7 +51,8 @@ is roughly where that edge ends; the engine snaps it to the nearest crossing wit
 A shape may also have `holes: [outline, ...]`, or `stroke`, `open: true`, `start` and `cap` for line art.
 
 Render with `node scripts/render.mjs --guides --nodes --out DIR [mark.js]`. A warning that two
-curves miss each other means a join is wrong: use `tangentTo` rather than nudging numbers.
+curves miss each other means a join is wrong, and the script exits 1: use `tangentTo` rather than
+nudging numbers.
 
 ## Design logic to aim for
 
@@ -69,8 +70,8 @@ curves miss each other means a join is wrong: use `tangentTo` rather than nudgin
 
 Work in the reference's own pixel coordinates, so scoring needs no alignment.
 
-1. **Recover the circles**, if the image shows them. Use `--guide tone` for grey guides, and lower
-   `--min-coverage` to about 0.45 when artwork hides much of a circle. The report lists repeated
+1. **Recover the circles**, if the image shows them. The default finds red guides only; use
+   `--guide tone` for grey or any other colour. Lower `--min-coverage` to about 0.45 when artwork hides much of a circle. The report lists repeated
    radii and tangent pairs, which are the logic to encode. Check any circle with coverage below
    about 0.7 against the overlay before you trust it.
    `scripts/detect_construction.py ref.png --out circles.json --overlay circles.png`

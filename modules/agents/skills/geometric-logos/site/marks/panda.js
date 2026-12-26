@@ -1,5 +1,5 @@
 // Radii repeat: one big circle for body and back leg, one for the head, one small one for
-// both ears and all paws. Neighbouring arcs are tangent, which is why nothing kinks.
+// both ears and all paws. Where the outline flows, neighbouring arcs turn by 12 degrees or less.
 const BODY = 118.7;
 const HEAD = 68.7;
 const PAW = 19.8;
@@ -7,7 +7,7 @@ const PAW = 19.8;
 export default {
   id: "panda",
   title: "Panda",
-  logic: "The bear is one circle. Every other arc is tangent to its neighbour: the head circles roll onto the shoulder, the forearm runs into the paw, and one small radius makes the ears and the paws.",
+  logic: "The bear is one circle. Its flowing joins are close to tangent: the head circles roll onto the shoulder, the forearm runs into the paw, and one small radius makes the ears and the paws.",
   view: [35, 145, 310, 310],
   theme: { paper: "#fafafc", ink: "#000000", guide: "#e8502f" },
   curves: {

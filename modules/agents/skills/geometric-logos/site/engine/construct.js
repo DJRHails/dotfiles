@@ -49,10 +49,17 @@ export function resolveCurve(name, definition, curves) {
   throw new Error(`curve "${name}" has no recognised definition: ${JSON.stringify(d)}`);
 }
 
+/** A missing or misspelt size resolves to NaN, which would otherwise reach the path unnoticed. */
+function requireDrawable(name, definition, curve) {
+  const numbers = curve.type === "circle" ? [...curve.c, curve.r] : [...curve.from, ...curve.to];
+  if (numbers.every(Number.isFinite) && !(curve.r <= 0)) return curve;
+  throw new Error(`curve "${name}" has no usable size or position: ${JSON.stringify(definition)}`);
+}
+
 export function resolveCurves(definitions) {
   const curves = {};
   for (const [name, definition] of Object.entries(definitions)) {
-    curves[name] = resolveCurve(name, definition, curves);
+    curves[name] = requireDrawable(name, definition, resolveCurve(name, definition, curves));
   }
   return curves;
 }
@@ -108,7 +115,16 @@ function segment(curve, name, sweep, from, to) {
   return { name, curve: isArc ? curve : null, sweep, from, to, large: angle > Math.PI ? 1 : 0 };
 }
 
+/** True when rounding both ends of an edge has eaten past its whole length. */
+function reversed({ curve, sweep }, [start, end], [from, to]) {
+  if (curve?.type !== "circle") return geo.dot(geo.subtract(to, from), geo.subtract(end, start)) < -1e-9;
+  return geo.sweepAngle(curve, from, to, sweep) > geo.sweepAngle(curve, start, end, sweep) + 1e-6;
+}
+
 function walk(shape, edges, open, start) {
+  if (!open && edges.length === 1) {
+    throw new Error(`shape "${shape}": one edge cannot close; for a whole circle use just its name`);
+  }
   const warnings = [];
   let worst = 0;
   const count = edges.length;
@@ -130,6 +146,9 @@ function walk(shape, edges, open, start) {
   edges.forEach((edge, i) => {
     const previous = i === 0 && open ? null : rounds[(i - 1 + count) % count];
     const [from, to] = [previous?.to ?? before(i), rounds[i]?.from ?? nodes[i]];
+    if ((previous || rounds[i]) && reversed(edge, [before(i), nodes[i]], [from, to])) {
+      throw new Error(`shape "${shape}": rounding is longer than edge ${i + 1} ("${edge.ref}"), use a smaller radius`);
+    }
     segments.push(segment(edge.curve, edge.name ?? null, edge.sweep, from, to));
     if (rounds[i]) {
       const { circle, sweep } = rounds[i];

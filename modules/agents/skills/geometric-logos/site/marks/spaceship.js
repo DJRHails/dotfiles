@@ -23,7 +23,7 @@ const bar = (name, from, to) => letter(name, from, [[to]]);
 const wordmark = [
   S("S", 45.8, 52.7),
   P("P", 58.7, 65.2),
-  letter("A", [69.8, BASE + HALF], [[[74.1, CAP], { round: 1 }], [[74.8, CAP], { round: 1 }], [[79, BASE + HALF]]]),
+  letter("A", [69.8, BASE + HALF], [[[74.1, CAP], { round: 0.5 }], [[74.8, CAP], { round: 0.5 }], [[79, BASE + HALF]]]),
   bar("A bar", [71.9, 144.7], [78, 144.7]),
   letter("C", [91.4, CAP], [[[84.8, CAP], CORNER], [[84.8, BASE], CORNER], [[91.4, BASE]]]),
   letter("E", [103.9, CAP], [[[96.6, CAP], CORNER], [[96.6, BASE], CORNER], [[103.9, BASE]]]),
