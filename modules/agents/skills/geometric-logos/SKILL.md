@@ -79,8 +79,10 @@ for necks and wedges for legs. The good ones start as a drawing with gesture, we
 1. **Sketch** flat black on white: many ideas, a pose caught mid-action, few details. An image model
    makes a good sketchbook. Ask for a second pass that reduces the best ones to long arcs and
    straight cuts, 2 to 6 shapes and one gap width. Pick hard; most sketches should be dropped.
-2. **Construct** a draft: `scripts/construct_sketch.py sketch.png mark.js`. It makes smooth joins
-   tangent, merges arcs that share a circle, and puts every radius on one ladder. Raise `--sigma`
+2. **Construct** a draft: `scripts/construct_sketch.py sketch.png mark.js`. It pulls smooth
+   joins tangent to within a few degrees, merges arcs that share a circle, and puts every radius on
+   one ladder. If the stray it prints is far above `--tolerance`, an outline has come loose: compare
+   the render with the sketch, and enlarge or simplify the sketch if a join is lost. Raise `--sigma`
    and `--tolerance` for fewer, longer arcs, and `--share` when an outer edge should be one circle.
 3. **Finish by hand.** The draft has machine faults: short arcs where one sweep belongs, nicks at the
    ends of gaps, fussy feet. Replace runs of arcs, simplify, and name the curves for what they draw.
@@ -92,6 +94,7 @@ silhouette into shards, keeping its arcs exact. Cracks must follow the form. Gla
 notches, and an animal's notches are its anatomy: run `between` cracks from one landmark to another
 (armpit to withers, flank to croup, throat to nape), and let `along` cracks carry the outline's own
 circles inward. Each shard is then a plane of the body, which `planes` names and gives a `tone`.
+A crack may not run through a hole or across a gap between two limbs.
 Put the brightest tones where the mark's idea is. A tone of 0 leaves a pane out, but keeps its
 construction lines.
 

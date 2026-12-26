@@ -168,7 +168,7 @@ test("a crack parts a shape into named shards that keep its arcs, a seam apart",
   near(worstGap, 0);
   near(Math.abs(curves.levelOuter.from[1] - curves.levelInner.from[1]), 4);
   assert.ok(shapes.every(({ d }) => d.includes("A30 30")));
-  assert.equal(cut.shapes.find(({ name }) => name === "top").holes.length, 1, "the eye stays in its shard");
+  assert.deepEqual(cut.shapes.map(({ name, holes }) => [name, holes?.length ?? 0]).sort(), [["bottom", 0], ["top", 1]], "the eye stays in its shard");
 });
 
 test("a crack can carry on one of the mark's own circles", () => {
@@ -177,6 +177,39 @@ test("a crack can carry on one of the mark's own circles", () => {
   assert.deepEqual([curves.cutInner.r, curves.cutOuter.r], [28, 32]);
   assert.ok(shapes.find(({ name }) => name === "left").d.includes("A32 32"));
   assert.ok(shapes.find(({ name }) => name === "right").d.includes("A28 28"));
+});
+
+test("a crack along a circle the outline uses takes its whole seam from the other side", () => {
+  const corners = [[42, 10], [98, 10], [98, 90], [42, 90], [42, 74]].map((corner) => ["line", corner]);
+  const bulging = markOf({ bulge: { centre: [60, 50], r: 30 } }, [...corners, ["+bulge", [42, 26]]]);
+  const planes = { round: { at: [60, 50], tone: 1 }, frame: { at: [95, 50], tone: 1 } };
+  const { curves, shapes } = shatter(bulging, { seam: 4, cracks: { ring: { along: "bulge", near: [89, 50] } }, planes });
+  assert.deepEqual([curves.ringInner, curves.ringOuter.r], [undefined, 34]);
+  assert.ok(shapes.find(({ name }) => name === "round").outline.every(([edge]) => edge === "+bulge"));
+});
+
+test("a crack from a notch leaves no spur past the corner", () => {
+  const corners = [[50, 40], [20, 52], [20, 10], [90, 10], [90, 90], [38, 90], [38, 70]];
+  const notched = markOf({}, corners.map((corner) => ["line", corner]));
+  const planes = { upper: { at: [70, 30], tone: 1 }, lower: { at: [50, 75], tone: 1 } };
+  const { shapes } = shatter(notched, { seam: 4, cracks: { fold: { between: [[50, 40], [90, 90]] } }, planes });
+  const lower = shapes.find(({ name }) => name === "lower").outline.map(([, node]) => node);
+  assert.ok(lower.every((node) => geo.distance(node, [50, 40]) > 3), JSON.stringify(lower));
+});
+
+test("a crack is refused when it would spoil the mark", () => {
+  const cut = (mark, cracks) => () => shatter(mark, { seam: 4, cracks, planes: { top, bottom } });
+  const eyeAt = (centre) => ({ ...disc, curves: { ...disc.curves, eye: { centre, r: 6 } } });
+  assert.throws(cut(eyeAt([50, 47]), { level: across }), /"level" runs through a hole/);
+  assert.throws(cut(eyeAt([44, 50]), { level: across }), /"level" runs through a hole/);
+  assert.throws(cut({ ...disc, curves: { ...disc.curves, levelOuter: { centre: [9, 9], r: 2 } } }, { level: across }), /needs another name/);
+  const legs = markOf({}, [[10, 10], [90, 10], [90, 90], [70, 90], [70, 40], [30, 40], [30, 90], [10, 90]].map((p) => ["line", p]));
+  assert.throws(cut(legs, { knees: { between: [[10, 70], [90, 70]], near: [20, 70] } }), /leaves the shard/);
+});
+
+test("a pane with no tone is left out of the fill and the lines", () => {
+  const blank = markOf(lens, lensOutline, { tone: 0 });
+  for (const lineWeight of [0, 5]) assert.equal(renderSvg(blank, { paper: false, lineWeight }).includes("<path"), false);
 });
 
 test("a crack stops at an earlier one, and every shard needs its own plane", () => {

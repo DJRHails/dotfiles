@@ -58,9 +58,10 @@ function bandElements(bands, ink, width, mark) {
 
 /** The mark itself: solid, or traced as lines when `lineWeight` is above zero. */
 export function inkElements(mark, built, ink, lineWeight = 0) {
-  if (!lineWeight) return built.shapes.map((shape) => filledElement(shape, ink)).join("");
+  const shown = built.shapes.filter(({ tone }) => tone !== 0);
+  if (!lineWeight) return shown.map((shape) => filledElement(shape, ink)).join("");
   const width = lineWeight * hairline(mark.view);
-  const [bands, solids] = [true, false].map((band) => built.shapes.filter((shape) => Boolean(shape.stroke) === band));
+  const [bands, solids] = [true, false].map((band) => shown.filter((shape) => Boolean(shape.stroke) === band));
   const edges = solids.map((shape) => strokeElement(shape, ink, width)).join("");
   return edges + (bands.length ? bandElements(bands, ink, width, mark) : "");
 }

@@ -5,8 +5,8 @@
 # ///
 """Turn a flat black-on-white sketch into a constructed mark.
 
-Every contour becomes arcs and lines. Joins that look smooth are made exactly tangent, arcs that
-lie on one circle share it, and every radius is a size from one ladder (the Renard series: each
+Every contour becomes arcs and lines. Joins that look smooth are pulled tangent, to within a few
+degrees once the radii are fixed (`tangentTo` makes them exact), arcs that lie on one circle share it, and every radius is a size from one ladder (the Renard series: each
 size is a tenth of a decade above the last). Writes a mark file to finish by hand.
 
     construct_sketch.py whale.png whale.js --shapes body,near-fin,far-fin --tolerance 1.5
@@ -27,6 +27,7 @@ from reference_image import read_reference
 from skimage import measure
 
 RUNG = 10**0.1
+SHORTEST = 4.0  # px; the engine moves joins between near-tangent arcs, so shorter edges can flip
 HOLD, TURN = (
     60.0,
     900.0,
@@ -92,6 +93,12 @@ def distance(curve: Curve, points: np.ndarray) -> np.ndarray:
         normal = np.array([np.cos(curve.values[0]), np.sin(curve.values[0])])
         return (points - curve.origin) @ normal - curve.values[1]
     return np.hypot(*(points - curve.values[:2]).T) - curve.radius
+
+
+def turning(curve: Curve, points: np.ndarray) -> int:
+    """1 when the points run round a circle's centre clockwise on screen, else -1."""
+    steps, out = np.diff(points, axis=0), points[:-1] - curve.values[:2]
+    return 1 if (out[:, 0] * steps[:, 1] - out[:, 1] * steps[:, 0]).sum() > 0 else -1
 
 
 def normal_at(curve: Curve, point: np.ndarray) -> np.ndarray:
@@ -294,6 +301,27 @@ class Drawing:
             reverse=True,
         )
 
+    def drawn(self, loop: Loop, i: int) -> np.ndarray:
+        """Points along an edge as it will be drawn, from node to node."""
+        curve, share = self.curves[loop.edges[i].curve], np.linspace(0, 1, 60)[:, None]
+        start, end = loop.nodes[i - 1], loop.nodes[i]
+        if curve.is_line:
+            return start + (end - start) * share
+        first, last = (np.arctan2(*(node - curve.values[:2])[::-1]) for node in (start, end))
+        turn = turning(curve, samples(loop, loop.edges[i]))
+        sweep = (last - first) * turn % (2 * np.pi) if len(loop.edges) > 1 else 2 * np.pi
+        angle = first + turn * sweep * share
+        return curve.values[:2] + curve.radius * np.hstack([np.cos(angle), np.sin(angle)])
+
+    def furthest_stray(self) -> float:
+        """Furthest the drawn outline gets from the sketch, or the sketch from its curves."""
+        strays = [self.worst()[0][0]]
+        for loop in self.loops:
+            for i in range(len(loop.edges)):
+                gaps = np.hypot(*(self.drawn(loop, i)[:, None] - loop.points).transpose(2, 0, 1))
+                strays.append(float(gaps.min(1).max()))
+        return max(strays)
+
     def share(self, tolerance: float) -> None:
         """Let edges that lie on one circle or line use the same curve."""
         lengths = [0] * len(self.curves)
@@ -339,7 +367,7 @@ class Drawing:
                 i += 1
 
     def drop_reversed(self) -> bool:
-        """Remove edges whose ends have crossed over, which would draw the long way round."""
+        """Remove edges whose ends have met or crossed, which would draw the long way round."""
         dropped = False
         for loop in self.loops:
             i = 0
@@ -349,7 +377,7 @@ class Drawing:
                 heading = points[-1] - points[0]
                 curve = self.curves[loop.edges[i].curve]
                 half_turn = not curve.is_line and len(points) > 2.6 * curve.radius
-                if half_turn or travel @ heading > 1:
+                if half_turn or travel @ heading > SHORTEST * np.hypot(*heading):
                     i += 1
                     continue
                 before = loop.edges[i - 1]
@@ -457,15 +485,21 @@ def inside(point: np.ndarray, polygon: np.ndarray) -> bool:
 def write_mark(drawing: Drawing, path: Path, names: list[str], unit: float) -> None:
     solids = [loop for loop in drawing.loops if not loop.hole]
     names = names + [f"part{i + 1}" for i in range(len(names), len(solids))]
+    if len(names) > len(solids) or len(set(names)) < len(names):
+        raise SystemExit(f"--shapes needs a different name for each of the {len(solids)} shapes")
+    holes_of: dict[int, list[Loop]] = {id(loop): [] for loop in solids}
+    for hole in (loop for loop in drawing.loops if loop.hole):
+        around = [loop for loop in solids if inside(hole.points[0], loop.points)]
+        holes_of[id(min(around, key=lambda loop: np.ptp(loop.points, 0).prod()))].append(hole)
     label, counts = {}, {}
     outlines = {}
-    for name, loop in zip(names, solids, strict=False):
-        family = [loop] + [h for h in drawing.loops if h.hole and inside(h.points[0], loop.points)]
+    for name, loop in zip(names, solids, strict=True):
+        family = [loop, *holes_of[id(loop)]]
         for each in family:
             for edge in each.edges:
                 if edge.curve not in label:
                     counts[name] = counts.get(name, 0) + 1
-                    label[edge.curve] = f"{name}{counts[name]}"
+                    label[edge.curve] = f"{name}_{counts[name]}"
         outlines[name] = [outline_of(drawing, each, label) for each in family]
     everything = np.vstack([loop.points for loop in solids])
     low, high = everything.min(0), everything.max(0)
@@ -479,7 +513,7 @@ def write_mark(drawing: Drawing, path: Path, names: list[str], unit: float) -> N
         "  curves: {",
     ]
     for index, name in label.items():
-        lines.append(f"    {name}: {curve_text(drawing.curves[index], unit)},")
+        lines.append(f"    {json.dumps(name)}: {curve_text(drawing.curves[index], unit)},")
     lines += ["  },", "  shapes: ["]
     for name, (outer, *holes) in outlines.items():
         tail = f", holes: {json.dumps(holes)}" if holes else ""
@@ -509,9 +543,7 @@ def outline_of(drawing: Drawing, loop: Loop, label: dict[int, str]) -> list | st
         curve, points = drawing.curves[edge.curve], samples(loop, edge)
         sign = ""
         if not curve.is_line:
-            steps = np.diff(points, axis=0)
-            out = points[:-1] - curve.values[:2]
-            sign = "+" if (out[:, 0] * steps[:, 1] - out[:, 1] * steps[:, 0]).sum() > 0 else "-"
+            sign = "+" if turning(curve, points) > 0 else "-"
         outline.append([sign + label[edge.curve], [round(float(v), 2) for v in node]])
     return outline
 
@@ -551,7 +583,7 @@ def main() -> None:
     radii = len({round(r, 3) for r in circles})
     print(
         f"{args.mark.stem}: {edges} edges on {len(drawing.curves)} curves, "
-        f"{radii} radii, furthest stray {drawing.worst()[0][0]:.1f} px"
+        f"{radii} radii, furthest stray {drawing.furthest_stray():.1f} px"
     )
 
 

@@ -68,6 +68,24 @@ function walk(outline, start, stop, closing) {
   }
 }
 
+/**
+ * Beside a notch, a crack's edge can cross the outline twice within a few units. The part ends at
+ * the crossing it reaches first; carrying on to the other would leave a spur across the seam.
+ */
+function withoutSpurs(outline, { edge, name, own, reach }, [start, stop]) {
+  const place = ({ at, share }) => (at + share - start.at - start.share + outline.length) % outline.length;
+  const run = subtract(stop.point, start.point);
+  const between = crossings(outline, edge, own)
+    .filter((each) => place(each) > 1e-9 && place(each) < place(stop) - 1e-9)
+    .filter(({ point }) => dot(subtract(point, start.point), run) > 0 && dot(subtract(stop.point, point), run) > 0)
+    .sort((a, b) => place(a) - place(b));
+  const [early, late] = [start, stop].map((end) => between.filter(({ point }) => distance(point, end.point) < reach));
+  if (between.some((each) => !early.includes(each) && !late.includes(each))) {
+    throw new Error(`crack "${name}" leaves the shard between its landmarks`);
+  }
+  return [early.at(-1) ?? start, late[0] ?? stop];
+}
+
 /** The part of a shard on one side of a crack's edge. */
 function clip(outline, crackEdge, near) {
   const { edge, keep } = crackEdge;
@@ -77,7 +95,9 @@ function clip(outline, crackEdge, near) {
   const forward = walk(outline, enter, leave, closing(0));
   const backward = walk(outline, leave, enter, closing(1));
   const beside = nudge(edge, pointAt(forward.at(-1), 0.5), keep);
-  return contains(forward, beside) ? forward : backward;
+  const onward = contains(forward, beside);
+  if (!crackEdge.span) return onward ? forward : backward;
+  return walk(outline, ...withoutSpurs(outline, crackEdge, onward ? [enter, leave] : [leave, enter]), closing(onward ? 0 : 1));
 }
 
 const sampled = (outline) =>
@@ -100,7 +120,8 @@ function silhouettes(mark, curves) {
   return construct(mark).shapes.map((shape) => {
     const [outer, ...holes] = shape.outlines.map(({ segments }) => segments.map((segment) => {
       if (segment.name || !segment.curve) return segment;
-      const name = `round${(rounds += 1)}`;
+      do rounds += 1; while (`round${rounds}` in curves);
+      const name = `round${rounds}`;
       curves[name] = { centre: segment.curve.c, r: segment.curve.r };
       return { ...segment, name };
     }));
@@ -109,6 +130,13 @@ function silhouettes(mark, curves) {
 }
 
 const crackEdge = (name, keep, edge, more) => ({ name: `${name}${keep > 0 ? "Outer" : "Inner"}`, keep, edge, ...more });
+
+/** True when the hole lies wholly in this part, clear of the crack. */
+const holds = (outer, { edge, keep }, hole) => {
+  const points = sampled(hole);
+  const inside = points.map((point) => contains(outer, point));
+  return inside.includes(true) && points.every((point, i) => inside[i] || side(edge, point) * keep > 0);
+};
 
 /** A point moved off a curve: out from a circle, or along a line's normal. */
 const nudge = (curve, point, by) =>
@@ -150,7 +178,7 @@ function between(name, landmarks, outline, seam) {
     const [mine, other] = keep > 0 ? [outer[i], inner[i]] : [inner[i], outer[i]];
     return nudge(middle, point, keep * (mine === other ? seam / 2 : mine ? seam : 0));
   });
-  return [1, -1].map((keep) => crackEdge(name, keep, line(...shift(keep)), { span: shift(keep) }));
+  return [1, -1].map((keep) => crackEdge(name, keep, line(...shift(keep)), { span: shift(keep), reach: 3 * seam }));
 }
 
 /** Shards take their name and tone from the one plane whose point lies in them. */
@@ -166,6 +194,7 @@ function planeOf(shard, planes) {
  * - `{ between: [p, q] }`: straight between two landmarks, such as an armpit and the withers;
  * - `{ along: "haunch", near: p }`: one of the mark's own circles or lines, carried on inward past `p`.
  * It cuts only the shard it passes through there, so it stops at the outline or at an earlier crack.
+ * A crack that runs through a hole, or out of its shard and back, is refused.
  * `planes` names every shard: `{ shoulder: { at: [x, y], tone: 0.7 } }`.
  */
 export function shatter(mark, { cracks, seam, planes }) {
@@ -183,9 +212,11 @@ export function shatter(mark, { cracks, seam, planes }) {
       const outer = clip(outline, each, near);
       const { from, to } = outer.at(-1);
       const { edge, own } = each;
+      if (!own && each.name in curves) throw new Error(`crack "${name}" needs another name: the mark has a curve "${each.name}"`);
       if (!own) curves[each.name] = edge.type === "circle" ? { centre: edge.c, r: edge.r } : { from, to };
-      return { outer, holes: holes.filter((hole) => contains(outer, hole[0].from)) };
+      return { outer, holes: holes.filter((hole) => holds(outer, each, hole)) };
     });
+    if (parts[0].holes.length + parts[1].holes.length !== holes.length) throw new Error(`crack "${name}" runs through a hole`);
     shards = shards.toSpliced(index, 1, ...parts);
   }
   const shapes = shards.map((shard) => {
