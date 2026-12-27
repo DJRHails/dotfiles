@@ -193,8 +193,9 @@ rules() {
   scan punchline-abstraction "${PUNCHLINE_ABSTRACTIONS[@]}"
 
   # A paired parenthetical is one use, so a second dash in the same sentence
-  # belongs to the first.
-  count excessive-em-dash '—(?:(?:(?![.!?]\s)[^—])*—)?' 3 "em dash uses" each
+  # belongs to the first. Closing quotes and brackets may follow the full stop.
+  # shellcheck disable=SC1112  # the curly quotes are the pattern, not syntax
+  count excessive-em-dash '—(?:(?:(?![.!?]["”’)\]*_]*\s)[^—])*—)?' 3 "em dash uses" each
   # shellcheck disable=SC1112  # the curly quotes are the pattern, not syntax
   count curly-quotes '[“”‘’]' 0 "lines with curly quotes"
   count emoji-heading '^#{1,6} .*[\x{1F300}-\x{1FAFF}\x{2190}-\x{27BF}\x{FE0F}]' \

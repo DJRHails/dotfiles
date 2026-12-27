@@ -166,6 +166,8 @@ ignores "arrow between numbers" unicode-decoration "Accuracy rose 38.6 → 45.8.
 # The em dash count is of uses, however they are spread over lines.
 flags "four dashes on one line" excessive-em-dash \
   "One — two. Three — four. Five — six. Seven — eight."
+flags "sentences that end in a closing quote" excessive-em-dash \
+  'One — "two." Three — "four." Five — "six." Seven — "eight."'
 ignores "two paired parentheticals" excessive-em-dash \
   "One — two — three. Four — five — six."
 ignores "dashes as empty table cells" excessive-em-dash \
