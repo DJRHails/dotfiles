@@ -9,6 +9,6 @@ A hit is NOT real when the match is:
 - a technical term or a word in its literal sense: "robust" naming a measured property or a named tier ("robust to obfuscation", "the robust tier"), "lasting" naming a state ("a lasting refusal"), "underscore" the character, Swift the language, "read literally" meaning taken at face value;
 - a verb in its literal sense rather than standing in for "is": "marks an import as guarded", "each row represents a run".
 
-A count hit such as "4 em dashes" is real whenever the count is right; the house limit is two per reply.
+A count hit such as "4 em dash uses" is real whenever the count is right; the house limit is two per reply.
 
 Return one verdict per hit, numbered as in the list, with a reason of at most 15 words.

@@ -163,6 +163,12 @@ flags "unicode bullet" unicode-decoration "• first point"
 flags "maths-bold letters" unicode-decoration "This is 𝐯𝐞𝐫𝐲 important."
 ignores "arrow between numbers" unicode-decoration "Accuracy rose 38.6 → 45.8."
 
+# The em dash count is of uses, however they are spread over lines.
+flags "four dashes on one line" excessive-em-dash \
+  "One — two. Three — four. Five — six. Seven — eight."
+ignores "two paired parentheticals" excessive-em-dash \
+  "One — two — three. Four — five — six."
+
 # A word repeated on a line is one hit, whatever character precedes each use.
 repeats=$(categories_for "Robust, robust and (robust results." | grep -c '^\[banned-vocab\]$')
 if [[ "$repeats" == 1 ]]; then
