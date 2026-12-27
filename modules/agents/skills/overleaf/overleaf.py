@@ -1208,7 +1208,8 @@ def download(
     resolved = resolve_project(jar, project)
     resp = _session(jar).get(_url(f"/project/{resolved.id}/download/zip"), timeout=300)
     _require_ok(resp, "download")
-    dest = out or Path(f"{resolved.label}.zip")
+    # A project name may hold a slash, which a filename cannot.
+    dest = out or Path(f"{resolved.label.replace('/', '-')}.zip")
     dest.write_bytes(resp.content)
     err.print(f"[green]wrote {len(resp.content):,} bytes to {dest}[/green]")
 

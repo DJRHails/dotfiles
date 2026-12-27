@@ -683,6 +683,15 @@ def test_delete_uses_the_entity_kind_route(jar):
     assert deletion.call_count == 1
 
 
+@responses.activate
+def test_download_of_a_slashed_name_writes_one_file(monkeypatch, tmp_path):
+    responses.get(_url("/project"), body=_projects_page(_project(PROJECT_ID, "A/B")))
+    responses.get(_url(f"/project/{PROJECT_ID}/download/zip"), body=b"PK")
+    monkeypatch.chdir(tmp_path)
+    overleaf.download("A/B", out=None)
+    assert (tmp_path / "A-B.zip").read_bytes() == b"PK"
+
+
 # --- compile ----------------------------------------------------------------------------------
 def _compile_result(status: str = "success") -> overleaf.CompileResult:
     return overleaf.CompileResult.model_validate(
