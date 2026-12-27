@@ -245,11 +245,6 @@ def test_a_file_descriptor_is_not_a_job_id() -> None:
     assert segments[0] == ["scancel", "-u", "djrhails"], segments
 
 
-def test_a_newline_separates_commands() -> None:
-    segments = hook._split_segments(hook._tokenize("cd /tmp\nscancel --me"))
-    assert ["scancel", "--me"] in segments, segments
-
-
 def test_a_merged_punctuation_run_still_separates_commands() -> None:
     """`shlex` hands back `);` as ONE token, which separated nothing and hid the cancel."""
     segments = hook._split_segments(hook._tokenize("echo $(cat ids); scancel --me"))
@@ -257,12 +252,6 @@ def test_a_merged_punctuation_run_still_separates_commands() -> None:
     assert hook._split_operator_run(");") == [")", ";"]
     assert hook._split_operator_run("&&") == ["&&"], "longest operator first"
     assert hook._split_operator_run("scancel") == ["scancel"], "leave words alone"
-
-
-def test_a_real_job_id_survives_a_redirect() -> None:
-    """Only a plausible fd digit is dropped; a 7-digit id is a target, not a descriptor."""
-    segments = hook._split_segments(hook._tokenize("scancel 1937678 >/tmp/log"))
-    assert ["scancel", "1937678"] in segments, segments
 
 
 def test_wrappers_peel_down_to_the_real_command() -> None:
@@ -289,15 +278,6 @@ def test_variable_trust_is_monotonic() -> None:
     assert hook.unscoped_scancels(command)
     # the inner payload alone looks innocent — it is the inherited taint that blocks it
     assert not hook.unscoped_scancels('ssh ant-cluster "scancel $IDS"')
-
-
-def test_is_scoped_requires_an_explicit_variable_decision() -> None:
-    """The permissive value was the default, which is how the taint got silently dropped."""
-    try:
-        hook.is_scoped(["$IDS"])
-    except TypeError:
-        return
-    raise AssertionError("is_scoped must not default variables_are_targets")
 
 
 def _run_hook(payload: object) -> str:

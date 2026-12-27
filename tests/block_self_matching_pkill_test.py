@@ -117,17 +117,7 @@ EXCLUDED_LOOPS = [
 
 
 def _run_hook(payload: dict) -> str:
-    buffer = io.StringIO()
-    with redirect_stdout(buffer):
-        import sys
-
-        original = sys.stdin
-        sys.stdin = io.StringIO(json.dumps(payload))
-        try:
-            hook.main()
-        finally:
-            sys.stdin = original
-    return buffer.getvalue()
+    return _run_hook_raw(json.dumps(payload))
 
 
 def _run_hook_raw(raw: str) -> str:

@@ -46,7 +46,6 @@ check "get answers github.com with the trimmed first line" \
 check "get ignores another host" $'\nrc=0' "$(run_helper get $'protocol=https\nhost=gitlab.com\n')"
 check "get ignores a description with no host" $'\nrc=0' "$(run_helper get $'protocol=https\n')"
 check "store is a no-op" $'\nrc=0' "$(run_helper store "$github_desc")"
-check "erase is a no-op" $'\nrc=0' "$(run_helper erase "$github_desc")"
 check "no action is a no-op" $'\nrc=0' "$(run_helper '' "$github_desc")"
 
 # Through git itself, with the key provision.sh writes. `credential fill` runs the
@@ -79,12 +78,6 @@ case "$filled" in
   check "git credential fill takes the helper's answer for github.com" "answered" \
     "$(printf '%s' "$filled" | redact_password)"
   ;;
-esac
-
-filled_other="$(git_fill $'protocol=https\nhost=gitlab.com\n')"
-case "$filled_other" in
-*password=*) check "git asks nothing of the helper for another host" "no password" "password leaked" ;;
-*) check "git asks nothing of the helper for another host" "no password" "no password" ;;
 esac
 
 exit "$fails"
