@@ -13,6 +13,7 @@ function aenv() {
     env_file=$(echo "$env_file" | sed 's/\.[^.]*$//')
     env_files+=("$env_file")
   done
+  local -a assignments
   for (( i=${#env_files[@]}; i>=1; i-- )); do
     local file=${env_files[i]}
 
@@ -35,8 +36,9 @@ function aenv() {
           fi
 
           vars=$(echo "$line" | perl -nle 'print for m/\$\{[^}]+\}/g' | tr '\n' ' ') # extract variable names which match ${PWD}, ignore all $val
-          # xargs strips quotes
-          export $(envsubst "$vars" <<< "$line" | xargs)
+          # xargs strips quotes; one word per line keeps a quoted value's spaces together
+          assignments=(${(f)"$(envsubst "$vars" <<< "$line" | xargs printf '%s\n')"})
+          (( ${#assignments} )) && export "${assignments[@]}"
       done < $file
 
       echo "Sourced '$file'"
@@ -64,7 +66,9 @@ function poetry() {
       echo 'Loading .env environment variables…'
       export $(grep -v '^#' .env | tr -d ' ' | xargs)
       command poetry "$@"
+      local exit_code=$?
       unset $(grep -v '^#' .env | sed -E 's/(.*)=.*/\1/' | xargs)
+      return $exit_code
   else
       command poetry "$@"
   fi
