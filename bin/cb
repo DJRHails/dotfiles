@@ -53,6 +53,7 @@ cb::basename() {
 cb::die() {
     [ -z "${1}" ] || printf "%s\\n" "${*}" >&2
     # doc::help_msg "$0" >&2;
+    exit 1
 }
 
 cb::show_version() {
@@ -71,12 +72,13 @@ cb::copy() {
     elif command -v "pbcopy" >/dev/null 2>/dev/null; then
         copy_command=("pbcopy")
     elif [ -e /dev/clipboard ]; then
-        copy_command=("cat" "/dev/clipboard")
+        copy_command=("sh" "-c" "cat > /dev/clipboard")
     else
         cb::die "${PROGNAME}: unrecognized clipboard system"
     fi
 
-    { [ -n "${append}" ] && cb::paste; cat; } | "${copy_command[@]}"
+    # The subshell keeps a failed paste (an empty clipboard) from discarding stdin.
+    { [ -n "${append}" ] && (cb::paste); cat; } | "${copy_command[@]}"
 
     if [ $? -ne 0 ]; then
         if [ -n "${remote}" ]; then
@@ -119,6 +121,8 @@ cb::paste() {
             paste_command=("pbpaste")
         elif [ "${target}" = "html" ]; then
             paste_command=("pbpaste.swift")
+        else
+            cb::die "${PROGNAME}: clipboard target not supported"
         fi
     elif [ -e /dev/clipboard ]; then
         paste_command=("cat" "/dev/clipboard")
