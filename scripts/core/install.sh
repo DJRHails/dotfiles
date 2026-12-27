@@ -31,7 +31,7 @@ install::snap() {
 }
 
 install::cask() {
-  install::with "brew" "$1" "$2" "$3" "--cask"
+  install::with "brew" "$1" "$2" "--cask ${3:-}"
 }
 
 # Install a CLI via `uv tool install` (idempotent). Do NOT route uv tools through

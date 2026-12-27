@@ -127,7 +127,7 @@ platform::relink() {
 }
 
 platform::ask_for_sudo() {
-  platform::command_exists "sudo" || install::package "sudo"
+  platform::command_exists "sudo" || install::package "sudo" "sudo"
 
   # Only prompt if credentials aren't already cached.
   # Do NOT redirect stderr — on macOS, tty_tickets keys the credential

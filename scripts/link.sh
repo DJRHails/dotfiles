@@ -89,7 +89,8 @@ link::extract_and_link() {
   local conf line src dst
   for conf in "$@"
   do
-    while read -r line || [[ -n "$line" ]]
+    # The conf is read on fd 3 so that link::file's prompt still reads the terminal.
+    while read -r line <&3 || [[ -n "$line" ]]
     do
       # Blank lines and `#` comments are skipped. Without this, a comment is read
       # as an entry: it has no ' -> ', so src == dst == the whole comment, and the
@@ -98,7 +99,7 @@ link::extract_and_link() {
       src=${line%%"$sep"*}
       dst=${line#*"$sep"}
       link::file "$(dirname "$conf")/$src" "${dst/#\~/$HOME}"
-    done < "$conf"
+    done 3< "$conf"
   done
 
   link::prune_stale "$@"
