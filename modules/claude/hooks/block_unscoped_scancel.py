@@ -81,6 +81,7 @@ from lib.shell_walk import (  # noqa: E402
     FREE_TEXT_COMMANDS,
     LOOKUP_COMMANDS,
     MENTION_ONLY_COMMANDS,
+    command_substitutions,
     drop_free_text_values,
     split_operator_run as _split_operator_run,
     split_segments as _split_segments,
@@ -299,6 +300,11 @@ def _unscoped_in_command(
     offenders = []
     for segment in segments:
         offenders.extend(_unscoped_in_segment(segment, variables_are_targets=inherited))
+    for _, body in command_substitutions(command):
+        # Quoted, a substitution lexed as part of a VAR= prefix or of an echo's data, but the
+        # shell runs it all the same.
+        if "scancel" in body:
+            offenders.extend(_unscoped_in_command(body, variables_are_targets=inherited))
     if "scancel" in command and any(_reads_script_from_stdin(s) for s in segments):
         # `echo 'scancel --me' | bash` — the interpreter's script never appears as an
         # argument, so no segment can be judged on its own. The producer is a

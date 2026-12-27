@@ -59,6 +59,10 @@ SELF_KILLING = [
     "sbatch --wrap 'pkill -f mytrainer'",
     # a loop keyword at segment head must not hide the runner behind it
     'while ssh bonbon "pkill -f mytrainer"; do :; done',
+    # a quoted substitution runs, though it lexes as a VAR= prefix, a message or an echo's data
+    'x="$(pkill -f mytrainer)"',
+    'echo "$(pkill -f mytrainer)"',
+    'git commit -m "$(pkill -f mytrainer)"',
 ]
 
 # Safe: matches a process NAME, not the caller's argv — or does not match at all.
@@ -94,6 +98,12 @@ ALLOWED = [
     'pgrep -f "for"',
     # everything after `--` is an operand, so this is a name kill, not a full match
     "pkill -x -- -foo",
+    # a one-shot look inside a substitution, also after a loop has closed
+    'x="$(pgrep -af mytrainer)"',
+    'for f in a; do :; done; x="$(pgrep -f mytrainer)"',
+    "echo '$(pkill -f mytrainer)'",
+    # the shell expands nothing in a quoted heredoc, so documenting the command does not run it
+    "cat > notes.md <<'EOF'\nNever use `pkill -f mytrainer` here.\nEOF",
 ]
 
 # A pgrep predicate inside a loop matches the shell evaluating it, so the loop never ends.
@@ -107,6 +117,9 @@ HANGING_LOOPS = [
     'while [ -n "$(pgrep -f mytrainer)" ]; do sleep 5; done',
     # the predicate is in the loop BODY, quoted, behind a runner
     'while :; do ssh host "pgrep -f myjob" || break; sleep 5; done',
+    # assigned rather than tested, in the condition and in the body
+    'while x="$(pgrep -f mytrainer)"; do sleep 5; done',
+    'while true\ndo\n  x="$(pgrep -f mytrainer)" || break\ndone',
 ]
 
 # The same loops, with the caller filtered out.

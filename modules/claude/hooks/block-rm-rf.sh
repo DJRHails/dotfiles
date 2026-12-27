@@ -12,8 +12,14 @@ CMD=$(jq -r '.tool_input.command // empty')
 RECURSIVE_FLAG='(^|[[:space:]])(-[[:alnum:]]*[rR][[:alnum:]]*|--recursive)([[:space:]]|$)'
 FORCE_FLAG='(^|[[:space:]])(-[[:alnum:]]*f[[:alnum:]]*|--force)([[:space:]]|$)'
 
+# `rm` as a command word: bare, `\rm`, a path such as /bin/rm, or just inside `(` or `$(`.
+RM_NAME='(\\|[^[:space:]"'\''`]*/)?rm([[:space:]]|$)'
+RM_WORD="(^|[[:space:](])$RM_NAME"
+# A quoted rm only runs when a shell is handed the string; elsewhere it is text (`rg "rm -rf x"`).
+RM_IN_SCRIPT='(^|[[:space:]/(])(bash|sh|zsh|dash|eval|ssh)[[:space:]]([^"'\'']*[[:space:]])?["'\'']'"$RM_NAME"
+
 while IFS= read -r segment; do
-  echo "$segment" | grep -qE '(^|[[:space:]])rm([[:space:]]|$)' || continue
+  echo "$segment" | grep -qE "$RM_WORD|$RM_IN_SCRIPT" || continue
   if echo "$segment" | grep -qE "$RECURSIVE_FLAG" \
     && echo "$segment" | grep -qE "$FORCE_FLAG"; then
     jq -n '{

@@ -141,6 +141,19 @@ UNSCOPED = [
     "echo 'scancel --me' | bash",
     "echo 'scancel --me' | sh -",
     "printf 'scancel -u %s\\n' djrhails | bash",
+    # a quoted substitution runs, though it lexes as a VAR= prefix or as an echo's data
+    'x="$(scancel --me)"',
+    'out="$(scancel -u $USER 2>&1)"',
+    'FOO="$(scancel --me)" true',
+    'echo "$(scancel --me)"',
+    'echo "$(echo "$(scancel --me)")"',
+    'git commit -m "$(scancel --me)"',
+    'echo "cancelled `scancel --me`"',
+    "x=`scancel --me`",
+    'x="$(scancel --me\n)"',  # closed on a later line
+    'IDS=$(squeue --me -h -o %i); x="$(scancel $IDS)"',  # the taint reaches inside
+    # fed to an interpreter, a quoted heredoc is a script and not prose
+    "bash <<'EOF'\nx=\"$(scancel --me)\"\nEOF",
 ]
 
 # Cancels that name their targets, plus commands that merely mention the word.
@@ -174,6 +187,11 @@ SCOPED = [
     "rg -n 'scancel --me' modules/",
     "echo 'never run scancel -u $USER'",
     "grep -r 'scancel -u djrhails' .",
+    # single quotes and a backslash stop a substitution, and a substitution may only mention it
+    "echo '$(scancel --me)'",
+    'echo "\\$(scancel --me)"',
+    'x="$(rg "scancel --me" docs/)"',
+    'x="$(scancel 1937678)"',
     # --grep takes a search pattern — free text on git, formerly a KNOWN_OVERBLOCK
     "git log --grep scancel",
     # the sanctioned helper is its own command, not a scancel
