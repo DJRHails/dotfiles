@@ -112,6 +112,14 @@ repos:
         language: system
         files: ^(modules/(claude/aliases\.zsh|session-resume/.*)|tests/claude-resume\.test\.zsh)$
         pass_filenames: false
+      # ssh::durable's ctrl-x force-deletes a live session, so the y/N prompt is all that
+      # protects running work; pi::resume must not guess between sessions.
+      - id: session-tools-tests
+        name: session picker, resume and fork suite
+        entry: python3 tests/session_tools_test.py
+        language: system
+        files: ^(modules/(zellij/(mosh-zellij\.zsh|durable-remote\.sh)|pi/aliases\.zsh|agents/skills/cmux-fork-session/reference/.*)|tests/session_tools_test\.py)$
+        pass_filenames: false
       - id: agy-resume-tests
         name: agy::resume resolution suite
         entry: zsh -f tests/agy-resume.test.zsh
