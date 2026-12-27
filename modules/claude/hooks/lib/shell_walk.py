@@ -124,9 +124,24 @@ _LITERAL_HEREDOC = re.compile(
     r"""(?x)                    # verbose
     (?<! <) << (?! <) -? \s*    # `<<` or `<<-`, but not a `<<<` here-string
     ['"\\]                      # the quote or backslash that makes the body literal
-    (?P<delimiter> \w+ )
+    (?P<delimiter> [^'"\s;&|<>()]+ )
     """
 )
+
+
+# A backslash-newline, which the shell deletes. After an even run of backslashes the last one
+# is itself escaped, so the newline still ends the command.
+_CONTINUATION = re.compile(
+    r"""(?x)                    # verbose
+    (?<! \\) (?P<escaped> (?: \\\\ )* )
+    \\ \n
+    """
+)
+
+
+def _logical_lines(command: str) -> list[str]:
+    """The lines of ``command``, each backslash-continued line joined to the next."""
+    return _CONTINUATION.sub(r"\g<escaped>", command).splitlines()
 
 
 def tokenize(command: str) -> list[str]:
@@ -137,7 +152,7 @@ def tokenize(command: str) -> list[str]:
     multi-line script into one command and hide every invocation after line one.
     """
     tokens: list[str] = []
-    for line in command.splitlines():
+    for line in _logical_lines(command):
         lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
         lexer.whitespace_split = True
         try:
@@ -189,7 +204,7 @@ def command_substitutions(command: str) -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
     before = ""
     literal_until = None  # the delimiter of a heredoc the shell will not expand
-    for line in command.splitlines():
+    for line in _logical_lines(command):
         if literal_until is None:
             found.extend((before + prefix, body) for prefix, body in _line_substitutions(line))
             literal_until = _literal_heredoc_delimiter(line)

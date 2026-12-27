@@ -63,6 +63,9 @@ SELF_KILLING = [
     'x="$(pkill -f mytrainer)"',
     'echo "$(pkill -f mytrainer)"',
     'git commit -m "$(pkill -f mytrainer)"',
+    # a backslash-newline continues the command, so the flag is still pkill's
+    "pkill \\\n  -f mytrainer",
+    'x="$(pkill \\\n  -f mytrainer)"',
 ]
 
 # Safe: matches a process NAME, not the caller's argv — or does not match at all.

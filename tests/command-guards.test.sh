@@ -40,6 +40,10 @@ sudo /usr/bin/rm -fr x
 x="$(rm -rf y)"
 bash -c "rm -rf x"
 ssh host '/bin/rm -rf x'
+(rm x -rf)
+bash -c "rm -r x -f"
+x=`rm -rf y`
+echo "`rm -rf y`"
 EOF
 
 while IFS= read -r command; do
@@ -52,6 +56,10 @@ docker rm -f x
 rg "rm -rf x" docs
 bash build.sh -rf
 EOF
+
+expect allowed block-rm-rf.sh "cat > notes.md <<'EOF'
+Never use \`rm -rf x\` here.
+EOF"
 
 # Two repos, each with one encrypted path, a copy of the secret outside it, and a clean file.
 # `cat` stands in for the filter: the hook only asks git which paths the filter covers.
@@ -75,7 +83,12 @@ git status; git add docs
 cd docs && git add leak.md
 git -C other add docs/leak.md
 git -C other add docs/leak.md && git add docs/clean.md
+echo hi > docs/new.md && git add docs/new.md docs/leak.md
+(cd secrets && ls) && git add docs/leak.md
 EOF
+
+expect blocked check-encryption.sh 'git add \
+  docs/leak.md'
 
 while IFS= read -r command; do
   expect allowed check-encryption.sh "$command"

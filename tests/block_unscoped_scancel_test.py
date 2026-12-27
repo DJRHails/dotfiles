@@ -154,6 +154,8 @@ UNSCOPED = [
     'IDS=$(squeue --me -h -o %i); x="$(scancel $IDS)"',  # the taint reaches inside
     # fed to an interpreter, a quoted heredoc is a script and not prose
     "bash <<'EOF'\nx=\"$(scancel --me)\"\nEOF",
+    # a quoted heredoc ends at its delimiter, punctuation and all
+    "cat <<'END-OF'\nprose\nEND-OF\nx=\"$(scancel --me)\"",
 ]
 
 # Cancels that name their targets, plus commands that merely mention the word.
@@ -192,6 +194,8 @@ SCOPED = [
     'echo "\\$(scancel --me)"',
     'x="$(rg "scancel --me" docs/)"',
     'x="$(scancel 1937678)"',
+    # a backslash-newline continues the command, so the id is still its target
+    "scancel \\\n  1937678",
     # --grep takes a search pattern — free text on git, formerly a KNOWN_OVERBLOCK
     "git log --grep scancel",
     # the sanctioned helper is its own command, not a scancel

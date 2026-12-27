@@ -128,7 +128,9 @@ while IFS=$'\t' read -r -a call; do
     ROOT="$root"
     if [[ "${call[1]}" == add ]]; then
         # Nothing is staged yet when this hook runs, so ask git what the add would stage.
-        ADDING+=$(git -C "${call[0]}" add --dry-run "${call[@]:2}" 2>/dev/null </dev/null \
+        # Without --ignore-missing, one path the command has yet to create hides all the others.
+        ADDING+=$(git -C "${call[0]}" add --dry-run --ignore-missing "${call[@]:2}" \
+            2>/dev/null </dev/null \
             | sed -n "s/^add '\(.*\)'\$/\1/p" || true)$'\n'
     fi
 done <<< "$CALLS"

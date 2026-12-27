@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import sys
+from itertools import groupby
 
 from shell_walk import split_segments, strip_wrappers, tokenize
 
@@ -21,20 +22,34 @@ _GIT_VALUE_OPTS = frozenset({"-c", "--git-dir", "--work-tree", "--namespace"})
 def staging_calls(command: str, cwd: str) -> list[list[str]]:
     """``[directory, verb, *arguments]`` for each add or commit in ``command``."""
     calls: list[list[str]] = []
-    for segment in split_segments(tokenize(command)):
-        words = strip_wrappers(segment)
-        if words[:1] == ["cd"] and len(words) > 1:
-            cwd = os.path.join(cwd, os.path.expanduser(words[-1]))
-        if not words or os.path.basename(words[0]) != "git":
+    outer: list[str] = []  # the directory each open subshell started in: its `cd` ends with it
+    for is_paren, run in groupby(tokenize(command), key=lambda token: token in {"(", ")"}):
+        if is_paren:
+            for paren in run:
+                if paren == "(":
+                    outer.append(cwd)
+                elif outer:
+                    cwd = outer.pop()
             continue
-        directory, index = cwd, 1
-        while index < len(words) and words[index].startswith("-"):
-            if words[index] == "-C" and index + 1 < len(words):
-                directory = os.path.join(directory, os.path.expanduser(words[index + 1]))
-            index += 2 if words[index] == "-C" or words[index] in _GIT_VALUE_OPTS else 1
-        if words[index : index + 1] in (["add"], ["commit"]):
-            calls.append([directory, *words[index:]])
+        for segment in split_segments(list(run)):
+            words = strip_wrappers(segment)
+            if words[:1] == ["cd"] and len(words) > 1:
+                cwd = os.path.join(cwd, os.path.expanduser(words[-1]))
+            elif words and os.path.basename(words[0]) == "git":
+                calls.extend(_staging_call(words, cwd))
     return calls
+
+
+def _staging_call(words: list[str], directory: str) -> list[list[str]]:
+    """The one call a ``git`` command makes, or none if its verb is not add or commit."""
+    index = 1
+    while index < len(words) and words[index].startswith("-"):
+        if words[index] == "-C" and index + 1 < len(words):
+            directory = os.path.join(directory, os.path.expanduser(words[index + 1]))
+        index += 2 if words[index] == "-C" or words[index] in _GIT_VALUE_OPTS else 1
+    if words[index : index + 1] in (["add"], ["commit"]):
+        return [[directory, *words[index:]]]
+    return []
 
 
 if __name__ == "__main__":
