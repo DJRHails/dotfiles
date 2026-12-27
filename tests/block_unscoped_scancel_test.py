@@ -72,6 +72,9 @@ UNSCOPED = [
     "squeue -u djrhails -h -o %i\nscancel --me",
     "set -e\nscancel -u $USER",
     "cd /tmp\nscancel -u djrhails\necho done",
+    # …and these two are waved through if it stops doing so
+    "echo done\nscancel --me",
+    "scancel 1937678\nscancel --me",
     # any path spelling is still a scancel
     "/usr/bin/scancel -u djrhails",
     "/opt/slurm/bin/scancel --me",
