@@ -49,12 +49,23 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-CMUX_APP_BIN = "/Applications/cmux.app/Contents/Resources/bin/cmux"
+# Same candidates, in the same order, as lib/cmux-remote.sh: the binary moves between app builds.
+CMUX_APP_BIN_CANDIDATES = [
+    path
+    for path in (
+        os.environ.get("CMUX_APP_BIN"),
+        "/Applications/cmux.app/Contents/MacOS/cmux",
+        "/Applications/cmux.app/Contents/Resources/bin/cmux",
+        "/Applications/cmux.app/Contents/Resources/app/bin/cmux",
+    )
+    if path
+]
 STATE_DIR = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "claude-cmux-tab"
 LOG_FILE = STATE_DIR / "sync.log"
 SSH_LIB = Path(__file__).resolve().parent.parent.parent / "ssh" / "lib.zsh"
@@ -99,17 +110,28 @@ def ui_host() -> str:
     return "trifle"
 
 
+def local_bin() -> str | None:
+    found = next((p for p in CMUX_APP_BIN_CANDIDATES if os.access(p, os.X_OK)), None)
+    return found or shutil.which("cmux")
+
+
 def is_local() -> bool:
-    return os.access(CMUX_APP_BIN, os.X_OK)
+    return local_bin() is not None
 
 
 def cmux(*args: str, timeout: int = 20) -> str:
     """Run a cmux command against the app socket, locally or over ssh."""
-    if is_local():
-        cmd = [CMUX_APP_BIN, *args]
+    if binary := local_bin():
+        cmd = [binary, *args]
     else:
-        remote = " ".join(shlex.quote(a) for a in [CMUX_APP_BIN, *args])
-        cmd = ["ssh", "-n", ui_host(), f"exec {remote}"]
+        # The UI host probes its own candidates: its app build is what matters, not ours.
+        probe = shlex.join(CMUX_APP_BIN_CANDIDATES)
+        remote = (
+            f'for c in {probe} "$(command -v cmux)"; do '
+            f'[ -x "$c" ] && exec "$c" {shlex.join(args)}; done; '
+            "echo 'no cmux binary' >&2; exit 127"
+        )
+        cmd = ["ssh", "-n", ui_host(), remote]
     res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     return res.stdout
 
@@ -236,7 +258,7 @@ def run_hook() -> None:
     if not name:
         log("outcome=no-name", sid=sid, evt=evt, t0=t0)
         return
-    tree = cmux("--id-format", "both", "tree", "--all")
+    tree = cmux("tree", "--all", "--id-format", "both")
     if not tree:
         log("outcome=no-tree", sid=sid, evt=evt, name=name, t0=t0)
         return
@@ -256,7 +278,7 @@ def proc_env(pid: str, key: str) -> str | None:
 
 def run_sweep() -> None:
     """Reconcile every live named session on this box (linux-only: /proc)."""
-    tree = cmux("--id-format", "both", "tree", "--all")
+    tree = cmux("tree", "--all", "--id-format", "both")
     if not tree:
         log("outcome=no-tree", evt="sweep")
         return
