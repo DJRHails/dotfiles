@@ -118,7 +118,7 @@ repos:
         name: session picker, resume and fork suite
         entry: python3 tests/session_tools_test.py
         language: system
-        files: ^(modules/(zellij/(mosh-zellij\.zsh|durable-remote\.sh)|pi/aliases\.zsh|agents/skills/cmux-fork-session/reference/.*)|tests/session_tools_test\.py)$
+        files: ^(modules/(zellij/(mosh-zellij\.zsh|durable-remote\.sh)|pi/(aliases\.zsh|extensions/background-shells\.ts)|claude/hooks/sync_cmux_tab\.py|agents/skills/cmux-fork-session/reference/.*)|tests/session_tools_test\.py)$
         pass_filenames: false
       - id: agy-resume-tests
         name: agy::resume resolution suite

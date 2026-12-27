@@ -127,6 +127,12 @@ def test_idle_shell_is_still_empty(monkeypatch, shell: str) -> None:
     assert _classify(monkeypatch, ps=f"100 1 {shell}\n900 1 -zsh") == "empty-idle-shell"
 
 
+def test_failed_ps_never_reads_as_no_running_sessions(monkeypatch) -> None:
+    monkeypatch.setattr(ces.subprocess, "run", _fake_run([(1, "")], []))
+    with pytest.raises(RuntimeError, match="ps failed"):
+        ces._RD.local_meaningful()
+
+
 def test_exited_terminal_is_still_a_husk(monkeypatch) -> None:
     others_only = "0\t1\t1\tprocess\t900\tsurface:1\tzsh"
     assert _classify(monkeypatch, screen="", top=others_only) == "empty-dead-husk"

@@ -19,7 +19,7 @@ const BACKGROUND_AFTER_ENV = "PI_BG_AFTER_SECONDS";
 const MAX_OUTPUT_LINES = 2000;
 const MAX_OUTPUT_BYTES = 50 * 1024;
 
-type ShellStatus = "running" | "exited" | "killed";
+type ShellStatus = "running" | "exited" | "killed" | "timed out";
 
 /** A command whose combined output is kept in memory and mirrored to a log file. */
 interface BackgroundShell {
@@ -187,10 +187,10 @@ function waitForExit(child: ChildProcess): Promise<number | null> {
   });
 }
 
-/** Mark a shell exited (no-op once it is exited or killed). */
-function markExited(shell: BackgroundShell, code: number | null): void {
+/** Mark a shell exited, or timed out when its timeout killed it (no-op once it has ended). */
+function markExited(shell: BackgroundShell, code: number | null, timedOut: boolean): void {
   if (shell.status !== "running") return;
-  shell.status = "exited";
+  shell.status = timedOut ? "timed out" : "exited";
   shell.exitCode = code;
   try {
     shell.logStream?.end();
@@ -216,7 +216,12 @@ function killShell(shell: BackgroundShell): void {
  * Opens the log file, seeds it with the output captured so far, then routes
  * continued output to it. In-memory chunks remain the source of truth for reads.
  */
-function finalizeAsBackground(shell: BackgroundShell, readFromStart: boolean, exitPromise: Promise<number | null>): void {
+function finalizeAsBackground(
+  shell: BackgroundShell,
+  readFromStart: boolean,
+  exitPromise: Promise<number | null>,
+  timedOut: () => boolean,
+): void {
   installShutdownHook();
   shell.id = `bash_${++counter}`;
   shell.outputFile = join(backgroundLogDir(), `${shell.id}.log`);
@@ -225,7 +230,7 @@ function finalizeAsBackground(shell: BackgroundShell, readFromStart: boolean, ex
   shell.logStream = stream;
   shell.readCursor = readFromStart ? 0 : shell.byteLength;
   shells.set(shell.id, shell);
-  void exitPromise.then((code) => markExited(shell, code));
+  void exitPromise.then((code) => markExited(shell, code, timedOut()));
 }
 
 /** Truncate combined output for display, appending a note and log path when trimmed. */
@@ -341,13 +346,13 @@ async function runBash(params: BashParams, signal: AbortSignal | undefined, cwd:
   const controls = attachControls(child, exitPromise, signal, timeout);
   try {
     if (run_in_background) {
-      finalizeAsBackground(shell, true, exitPromise);
+      finalizeAsBackground(shell, true, exitPromise, controls.timedOut);
       return backgroundResult(shell, true);
     }
     const outcome = await raceExitOrBackground(exitPromise, effectiveBackgroundAfterSeconds());
     if (signal?.aborted) throw errorWithOutput(shell, "Command aborted");
     if (outcome === "background") {
-      finalizeAsBackground(shell, false, exitPromise);
+      finalizeAsBackground(shell, false, exitPromise, controls.timedOut);
       return backgroundResult(shell, false);
     }
     const code = await exitPromise;
@@ -361,6 +366,7 @@ async function runBash(params: BashParams, signal: AbortSignal | undefined, cwd:
 function describeStatus(shell: BackgroundShell): string {
   if (shell.status === "exited") return `[${shell.id} exited with code ${shell.exitCode ?? "unknown"}]`;
   if (shell.status === "killed") return `[${shell.id} was killed]`;
+  if (shell.status === "timed out") return `[${shell.id} was killed by its timeout]`;
   return `[${shell.id} still running]`;
 }
 
@@ -433,7 +439,7 @@ export default function backgroundShellsExtension(pi: ExtensionAPI): void {
     name: "bash_output",
     label: "bash_output",
     description:
-      "Read new output (since the last read) from a background shell started by bash. Reports whether the shell is still running, has exited (with its code), or was killed. Optionally filter output lines with a regular expression.",
+      "Read new output (since the last read) from a background shell started by bash. Reports whether the shell is still running, has exited (with its code), was killed, or hit its timeout. Optionally filter output lines with a regular expression.",
     promptSnippet: "Read new output from a background shell (see bash run_in_background).",
     parameters: bashOutputSchema,
     async execute(_toolCallId, params: { shell_id: string; filter?: string }) {

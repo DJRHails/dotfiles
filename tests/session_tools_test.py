@@ -2,7 +2,8 @@
 """Behaviour suite for the tools that act on a picked session.
 
 ssh::durable's ctrl-x deletes a session only after a `y`; pi::resume refuses an ambiguous id
-prefix; fork-session.sh writes a layout that stays valid KDL whatever the values hold. Every
+prefix; fork-session.sh writes a layout that stays valid KDL whatever the values hold; pi's bash
+timeout kills a backgrounded command and says so; the tab sync reads the cmux tree. Every
 external command (ssh, mosh, fzf, zellij, pi, cmux) is a stub and HOME is a temp dir.
 
 Run: python3 tests/session_tools_test.py
@@ -15,7 +16,9 @@ import os
 import pty
 import re
 import select
+import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -25,6 +28,9 @@ REPO = Path(__file__).resolve().parent.parent
 PICKER = REPO / "modules/zellij/mosh-zellij.zsh"
 PI_ALIASES = REPO / "modules/pi/aliases.zsh"
 FORK = REPO / "modules/agents/skills/cmux-fork-session/reference/fork-session.sh"
+BACKGROUND_SHELLS = REPO / "modules/pi/extensions/background-shells.ts"
+TAB_SYNC = REPO / "modules/claude/hooks/sync_cmux_tab.py"
+NODE = shutil.which("node")
 
 # Runs whatever the picker bound to ctrl-x against the first row, then leaves like Esc.
 FZF_STUB = r"""#!/usr/bin/env python3
@@ -43,6 +49,30 @@ esac
 PI_STUB = """#!/usr/bin/env python3
 import json, os, sys
 print(json.dumps([os.getcwd(), *sys.argv[1:]]))
+"""
+
+# The parts of pi and typebox that background-shells.ts imports.
+PI_PACKAGE_STUB = """
+export const getAgentDir = () => process.env.HOME;
+export const getShellConfig = () => ({ shell: "/bin/sh", args: ["-c"] });
+export const truncateTail = (content) => ({ content, truncated: false });
+"""
+TYPEBOX_STUB = "export const Type = new Proxy({}, { get: () => () => ({}) });\n"
+# Starts a command with a 1s timeout, then polls bash_output until the shell has ended.
+BACKGROUND_DRIVER = """
+import extension from "./extension.ts";
+const tools = {};
+extension({ registerTool: (tool) => { tools[tool.name] = tool; }, on() {} });
+const call = (name, params) =>
+  tools[name].execute("call", params, undefined, undefined, { cwd: process.env.HOME });
+const params = { command: "sleep 30", timeout: 1, ...JSON.parse(process.argv[2]) };
+const { backgroundShellId: shell_id } = (await call("bash", params)).details;
+let result;
+do {
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  result = await call("bash_output", { shell_id });
+} while (result.details.status === "running");
+console.log(result.content[0].text);
 """
 
 
@@ -191,6 +221,74 @@ class ForkLayoutTest(Sandbox):
         self.assertEqual(
             json.loads(done.stdout),
             [str(project), "--fork", str(log), "--provider", "p", "--model", "claude-opus-5[fast]"],
+        )
+
+
+@unittest.skipUnless(NODE, "node is not installed")
+class BackgroundTimeoutTest(Sandbox):
+    def ended_output(self, params: dict[str, bool], **env: str) -> str:
+        for name, body in (
+            ("@earendil-works/pi-coding-agent", PI_PACKAGE_STUB),
+            ("typebox", TYPEBOX_STUB),
+        ):
+            package = self.root / "node_modules" / name
+            package.mkdir(parents=True)
+            (package / "package.json").write_text('{"type": "module", "exports": "./index.js"}')
+            (package / "index.js").write_text(body)
+        shutil.copy(BACKGROUND_SHELLS, self.root / "extension.ts")
+        driver = self.root / "driver.mjs"
+        driver.write_text(BACKGROUND_DRIVER)
+        done = subprocess.run(
+            [str(NODE), "--experimental-strip-types", str(driver), json.dumps(params)],
+            env=self.env | env,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=15,
+        )
+        return done.stdout
+
+    def test_timeout_kills_a_command_started_in_the_background(self) -> None:
+        self.assertIn("killed by its timeout", self.ended_output({"run_in_background": True}))
+
+    def test_timeout_kills_a_command_moved_to_the_background(self) -> None:
+        output = self.ended_output({}, PI_BG_AFTER_SECONDS="0.1")
+        self.assertIn("killed by its timeout", output)
+
+
+class TabSyncTest(Sandbox):
+    def test_hook_renames_the_tab_after_the_session(self) -> None:
+        surface = "AD03747D-1111-2222-3333-444455554665"
+        # Like the real CLI: options before the subcommand give no output and exit 0.
+        self.stub(
+            "cmux",
+            f"""#!/bin/sh
+case $1 in
+  tree) echo 'surface surface:1 {surface} [terminal] "old"' ;;
+  rpc) printf '%s' "$3" >"$HOME/renamed"; echo '{{"surface_id":"{surface}"}}' ;;
+esac
+""",
+        )
+        (self.root / "sessions").mkdir()
+        record = {"sessionId": "sid", "name": "new-name"}
+        (self.root / "sessions/1.json").write_text(json.dumps(record))
+        payload = {
+            "hook_event_name": "Stop",
+            "session_id": "sid",
+            "transcript_path": str(self.root / "projects/p/sid.jsonl"),
+        }
+        env = self.env | {"CMUX_APP_BIN": str(self.bin / "cmux"), "CMUX_SURFACE_ID": surface}
+        subprocess.run(
+            [sys.executable, str(TAB_SYNC)],
+            input=json.dumps(payload),
+            env=env,
+            text=True,
+            check=True,
+            timeout=30,
+        )
+        self.assertEqual(
+            json.loads((self.root / "renamed").read_text()),
+            {"action": "rename", "tab_id": surface, "title": "new-name"},
         )
 
 
