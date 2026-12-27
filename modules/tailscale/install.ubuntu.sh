@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 . "$DOTFILES/scripts/core/main.sh"
 
-if cmd_exists tailscale; then
+if platform::command_exists tailscale; then
   log::success "Tailscale already installed"
 else
   TS_INSTALLER="$(mktemp)"

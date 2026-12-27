@@ -9,7 +9,7 @@
 . "$DOTFILES/scripts/core/main.sh"
 
 # Install Claude Code CLI
-if ! cmd_exists claude; then
+if ! platform::command_exists claude; then
   log::info "Installing Claude Code CLI..."
   CLAUDE_INSTALLER="$(mktemp)"
   curl -fsSL https://claude.ai/install.sh -o "$CLAUDE_INSTALLER" && bash "$CLAUDE_INSTALLER"

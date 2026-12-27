@@ -33,23 +33,6 @@
 
 VERSION="2024.02"
 
-cb::basename() {
-    [ -z "${1}" ] && return 1 || _basename__name="${1%%/}"
-    [ -z "${2}" ] || _basename__suffix="${2}"
-    case "${_basename__name}" in
-    /* | */*) _basename__name="$(expr "${_basename__name}" : '.*/\([^/]*\)')" ;;
-    esac
-
-    if [ -n "${_basename__suffix}" ] && [ "${#_basename__name}" -gt "${#2}" ]; then
-        if [ X"$(printf "%s\\n" "${_basename__name}" | cut -c"$((${#_basename__name} - ${#_basename__suffix} + 1))-${#_basename__name}")" \
-            = X"$(printf "%s\\n" "${_basename__suffix}")" ]; then
-            _basename__name="$(printf "%s\\n" "${_basename__name}" | cut -c1-"$((${#_basename__name} - ${#_basename__suffix}))")"
-        fi
-    fi
-
-    printf "%s\\n" "${_basename__name}"
-}
-
 cb::die() {
     [ -z "${1}" ] || printf "%s\\n" "${*}" >&2
     # doc::help_msg "$0" >&2;
@@ -137,24 +120,8 @@ cb::paste() {
     fi
 }
 
-cb::stdin_is_pipe() {
-    [[ -p /dev/stdin ]]
-}
-
-cb::stdin_is_tty() {
-    [[ -t 0 ]]
-}
-
-cb::stdout_is_tty() {
-    [[ -t 1 ]]
-}
-
-cb::stdin_is_pipe_like() {
-    cb::stdin_is_pipe || ! cb::stdin_is_tty
-}
-
 cb::main() {
-    PROGNAME="$(cb::basename "${0}")"
+    PROGNAME="${0##*/}"
 
     for arg in "${@}"; do #parse options
         case "${arg}" in
@@ -178,7 +145,7 @@ cb::main() {
         esac
     done
 
-    if cb::stdin_is_pipe_like; then
+    if [[ ! -t 0 ]]; then
         cb::copy
         cb::paste
     else

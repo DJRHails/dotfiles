@@ -2,7 +2,7 @@
 . "$DOTFILES/scripts/core/main.sh"
 
 install_keybase() {
-  if cmd_exists keybase; then
+  if platform::command_exists keybase; then
     log::success "Keybase already installed"
     return 0
   fi

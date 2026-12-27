@@ -2,7 +2,7 @@
 . "$DOTFILES/scripts/core/main.sh"
 install::package "Python (3)" "python3"
 
-if ! cmd_exists uv; then
+if ! platform::command_exists uv; then
   log::info "Installing uv..."
   UV_INSTALLER="$(mktemp)"
   curl -LsSf https://astral.sh/uv/install.sh -o "$UV_INSTALLER" && sh "$UV_INSTALLER"

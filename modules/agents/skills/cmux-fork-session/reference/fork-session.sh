@@ -59,10 +59,9 @@ die() {
 # Shared cmux transport: run_cmux, cmux_is_local, cmux_tree, cmux_rename_tab,
 # cmux_surface_for_zellij. Kept in one place so this script and the rename hook cannot drift on
 # the things that move between builds — the binary path, the socket path, and the argument
-# shapes. APP_HOST stays as an alias for the refs below.
+# shapes.
 # shellcheck source=/dev/null
 source "${CMUX_REMOTE_LIB:-$HOME/.files/modules/claude/hooks/lib/cmux-remote.sh}"
-APP_HOST="$CMUX_APP_HOST"
 
 # Ask the transport, don't re-derive it: the binary path differs between builds, so a second
 # copy of the check here would drift out of step with the one run_cmux actually uses.
@@ -330,14 +329,10 @@ else
       "$(jq -nc --arg s "$NEW" --arg t "echo ready > $marker"$'\n' '{surface_id:$s,text:$t}')" \
       >/dev/null 2>&1 || true
     sleep 2
-    if [ "$MODE" = remote ]; then
-      ssh "$APP_HOST" "[ -f '$marker' ]" 2>/dev/null && ready=ok && break
-    else
-      [ -f "$marker" ] && ready=ok && break
-    fi
+    ssh "$CMUX_APP_HOST" "[ -f '$marker' ]" 2>/dev/null && ready=ok && break
   done
-  [ "$MODE" = remote ] && ssh "$APP_HOST" "rm -f '$marker'" 2>/dev/null || rm -f "$marker" 2>/dev/null
-  [ -n "$ready" ] || die "new split's shell never reached a prompt on ${APP_HOST}"
+  ssh "$CMUX_APP_HOST" "rm -f '$marker'" 2>/dev/null || true
+  [ -n "$ready" ] || die "new split's shell never reached a prompt on ${CMUX_APP_HOST}"
 
   # (2) launch the fork — send the exec hop exactly once
   run_cmux rpc surface.send_text \
@@ -356,8 +351,7 @@ else
   [ -n "$launched" ] || die "fork hop sent but session '$forksess' never came up on ${DURABLE_HOST}"
 fi
 
-run_cmux rpc tab.action \
-  "$(jq -nc --arg s "$NEW" --arg n "$TITLE" '{action:"rename",tab_id:$s,title:$n}')" >/dev/null 2>&1 || true
+cmux_rename_tab "$NEW" "$TITLE" || true
 
 # Title survival (Claude only): the fork inherits NAME, and the (stateless) tab-sync hook
 # treats any terminal tab whose title CONTAINS the session name as in sync — so the

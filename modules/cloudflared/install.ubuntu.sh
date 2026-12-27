@@ -1,11 +1,11 @@
 # shellcheck shell=bash
 . "$DOTFILES/scripts/core/main.sh"
 
-if cmd_exists cloudflared; then
+if platform::command_exists cloudflared; then
   log::success "cloudflared already installed"
 else
   CODENAME=""
-  if cmd_exists lsb_release; then
+  if platform::command_exists lsb_release; then
     CODENAME="$(lsb_release -cs 2>/dev/null)"
   fi
   if [ -z "$CODENAME" ] && [ -r /etc/os-release ]; then

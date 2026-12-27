@@ -83,6 +83,11 @@ ssh::durable::live_ports() {
         | sort -u | tr '\n' ' '
 }
 
+ssh::durable::remote_script() {
+    local script="${DOTFILES:-$HOME/.files}/modules/zellij/durable-remote.sh"
+    [[ -r $script ]] && print -r -- "$script" || { print -u2 "ssh::durable: missing $script"; return 1; }
+}
+
 # Background feeder for the picker. Streams the host's session menu into $mirror (see
 # ssh::durable::stream_apply) then touches $done. Idles until ctrl-r touches $req, then
 # re-streams with ttl=0 (force re-summarise). Exits when $quit appears. Records the live
@@ -90,8 +95,7 @@ ssh::durable::live_ports() {
 ssh::durable::stream_supervisor() {
     emulate -L zsh
     local host="$1" mirror="$2" done="$3" req="$4" quit="$5" pidf="$6" autherr="$7" statusf="$8"
-    local rscript="${DOTFILES:-$HOME/.files}/modules/zellij/durable-remote.sh"
-    [[ -r $rscript ]] || { print -u2 "ssh::durable: missing $rscript"; : > "$done"; return 1; }
+    local rscript; rscript=$(ssh::durable::remote_script) || { : > "$done"; return 1; }
     local ttl pp lp
     while [[ ! -f $quit ]]; do
         ttl=$DURABLE_SUMMARY_TTL
@@ -117,8 +121,7 @@ ssh::durable::stream_supervisor() {
 ssh::durable::menu_list() {
     emulate -L zsh
     local host="$1"
-    local rscript="${DOTFILES:-$HOME/.files}/modules/zellij/durable-remote.sh"
-    [[ -r $rscript ]] || { print -u2 "ssh::durable: missing $rscript"; return 1; }
+    local rscript; rscript=$(ssh::durable::remote_script) || return 1
     ssh "$host" sh -s -- --list "$host" "$DURABLE_SUMMARY_MODEL" "$DURABLE_SUMMARY_TTL" "$DURABLE_SUMMARY_PAR" \
         < "$rscript" 2>/dev/null
 }
@@ -270,8 +273,7 @@ ssh::durable() {
             # cleanup only — drops stale transports; the zellij sessions persist and re-mosh on the
             # next attach. The green ● is computed fresh by the picker on each open, independent of
             # this.
-            local rscript="${DOTFILES:-$HOME/.files}/modules/zellij/durable-remote.sh"
-            [[ -r $rscript ]] || { print -u2 "ssh::durable: missing $rscript"; return 1; }
+            local rscript; rscript=$(ssh::durable::remote_script) || return 1
             local reap_force=""
             [[ "${2:-}" == (--force|-f) || -n ${DURABLE_REAP_FORCE:-} ]] && reap_force=1
             local reap_lp; reap_lp="$(ssh::durable::live_ports "$host")"
@@ -321,7 +323,7 @@ ssh::durable() {
             ;;
     esac
 
-    local rscript="${DOTFILES:-$HOME/.files}/modules/zellij/durable-remote.sh"
+    local rscript; rscript=$(ssh::durable::remote_script 2>/dev/null)
 
     # Picker path: open fzf immediately on a cached snapshot (session ids + cwds), then stream
     # cwds and AI summaries in live as the host computes them. Needs fzf and the remote script.

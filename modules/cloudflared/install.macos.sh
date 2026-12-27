@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 . "$DOTFILES/scripts/core/main.sh"
 
-if cmd_exists cloudflared; then
+if platform::command_exists cloudflared; then
   log::success "cloudflared"
 else
   brew install cloudflared

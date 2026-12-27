@@ -171,13 +171,6 @@ gwtb() {
         stashed=1
     fi
     
-    # Resolve the worktree path once, up front (gwta derives the same path);
-    # the final cd needs it on the no-stash path too.
-    local remote_url=$(git remote get-url origin)
-    local org_repo=$(parse_github_url "$remote_url")
-    local github_root=$(find_in_path "github.com" "$repo_root")
-    local worktree_path="$github_root/$org_repo/$branch"
-
     # Create the new branch
     echo "Creating branch '$branch' from '$base_branch'..."
     git fetch origin "$base_branch" 2>/dev/null || true
@@ -201,13 +194,10 @@ gwtb() {
         return 1
     }
     
-    # If we stashed changes, apply them in the new worktree
+    # gwta has left us in the new worktree; apply stashed changes there
     if [[ $stashed -eq 1 ]]; then
         echo "Applying stashed changes in new worktree..."
-        cd "$worktree_path" && git stash pop
-        cd - > /dev/null
+        git stash pop
     fi
-
-    # End in the new worktree
-    cd "$worktree_path"
+    return 0
 }

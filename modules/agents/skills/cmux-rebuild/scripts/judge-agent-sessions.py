@@ -216,20 +216,12 @@ def live_sessions() -> dict[str, str]:
     return out
 
 
-def claude_process_count() -> int:
-    n = 0
-    for ln in ps("command="):
-        if CLAUDE_PROC.search(ln) and "Claude.app" not in ln:
-            n += 1
-    return n
-
-
-def agy_process_count() -> int:
-    n = 0
-    for ln in ps("command="):
-        if AGY_PROC.search(ln):
-            n += 1
-    return n
+def process_count(pattern: re.Pattern[str], exclude: str | None = None) -> int:
+    return sum(
+        1
+        for ln in ps("command=")
+        if pattern.search(ln) and not (exclude and exclude in ln)
+    )
 
 
 def live_agy_sessions() -> dict[str, str]:
@@ -522,12 +514,12 @@ def main() -> int:
     live = {**live_claude, **live_agy}
     sessions = inventory(a.days)
     to_resume = report(sessions, live, a.all)
-    unmatched = claude_process_count() - len(live_claude)
+    unmatched = process_count(CLAUDE_PROC, exclude="Claude.app") - len(live_claude)
     if unmatched > 0:
         print(f"\nWARNING: {unmatched} claude process(es) have no trusted sessions/<pid>.json — "
               "an older claude, or a file this check rejected; a 'dead' verdict above may be "
               "wrong, so eyeball the tabs before resuming.")
-    unmatched_agy = agy_process_count() - len(live_agy)
+    unmatched_agy = process_count(AGY_PROC) - len(live_agy)
     if unmatched_agy > 0:
         print(f"\nWARNING: {unmatched_agy} agy process(es) have no locked presence/<id>.lock — "
               "a 'dead' agy verdict above may be wrong, so eyeball the tabs before resuming.")

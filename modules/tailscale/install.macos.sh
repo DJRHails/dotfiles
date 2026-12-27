@@ -8,7 +8,7 @@ else
   log::result $? "Tailscale app"
 fi
 
-if cmd_exists tailscale; then
+if platform::command_exists tailscale; then
   log::success "Tailscale CLI"
 else
   brew install tailscale
