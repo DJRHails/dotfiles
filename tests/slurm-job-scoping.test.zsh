@@ -173,7 +173,7 @@ chmod +x "$work/bin/squeue" "$work/bin/whoami"
 out="$(env SLURM_JOB_PREFIX=brisk-owl "$scancel_bin" --dry-run 2>&1)"
 rc=$?
 check whoami-failure-exits-nonzero "1" "$rc"
-check whoami-failure-says-so "1" "$(print -r -- "$out" | grep -c 'could not determine the cluster user')"
+check whoami-failure-says-so "1" "$(print -r -- "$out" | grep -c 'could not resolve the cluster user')"
 
 cat >"$work/bin/whoami" <<'EOF'
 #!/bin/sh
