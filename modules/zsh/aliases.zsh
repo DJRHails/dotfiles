@@ -63,8 +63,6 @@ alias path='printf "%b\n" "${PATH//:/\\n}"'
 alias ll="ls -l"
 alias la="ls -la"
 
-# alias dsstore-clean='find . -type f -name .DS_Store -print0 | xargs -0 rm'
-
 alias gs_recursive='find . -maxdepth 1 -mindepth 1 -type d -exec sh -c "echo {}; cd {}; git status -s; echo"  \;'
 
 # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -76,11 +74,6 @@ rgw() {
   local query="$@" # Need to pass all args as one string, so local is necessary to coerce output into a string
   rg --smart-case -w --max-columns=100 --max-columns-preview "$query"
 }
-
-# - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-
-# TODO(DJRHails):
-# https://github.com/nikitavoloboev/dotfiles/blob/master/zsh/functions/fzf-functions.zsh
 
 # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 # Project and Site shortcuts

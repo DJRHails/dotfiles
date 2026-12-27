@@ -14,16 +14,6 @@
 ##?     `2md < index.html`     convert index.html to markdown
 
 2md::main() {
-    # Use pandoc to convert HTML to markdown
-    # We need to turn off the following extensions:
-    # - raw_html: we don't want to convert HTML to markdown
-    # - native_divs: we don't want to convert divs to markdown
-    # - native_spans: we don't want to convert spans to markdown
-    # - fenced_divs: we don't want to convert divs to markdown
-    # - bracketed_spans: we don't want to convert spans to markdown
-
-    # Extensions are specified here: https://pandoc.org/MANUAL.html#raw-html
-
     pandoc -f html \
     -t markdown_strict-raw_html-native_divs-native_spans-fenced_divs-bracketed_spans-all_symbols_escapable+backtick_code_blocks
 }
