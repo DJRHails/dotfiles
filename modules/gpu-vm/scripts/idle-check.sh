@@ -27,12 +27,26 @@ file_mtime() {
     stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"
 }
 
-# Check if there's an active SSH connection to a pod
+# Check for an established TCP connection from this host to the pod.
+# Returns 0 if there is one, 1 if there is none, anything else if no tool can tell.
 has_active_connection() {
     local ip="$1"
     local port="$2"
-    # Check for established TCP connections from this host to the pod
-    ss -tn state established "dst ${ip}:${port}" 2>/dev/null | grep -q "${ip}:${port}"
+    local connections
+    # cron's PATH lacks the sbin directories, where macOS keeps netstat.
+    local PATH="$PATH:/usr/sbin:/sbin"
+    if command -v ss >/dev/null 2>&1; then
+        connections=$(ss -tn state established "dst ${ip}:${port}" 2>/dev/null) || return 2
+        grep -qF "${ip}:${port}" <<<"$connections"
+    elif command -v netstat >/dev/null 2>&1; then
+        # macOS has no ss. Its netstat writes the peer as ip.port, Linux's as ip:port.
+        connections=$(netstat -an 2>/dev/null) || return 2
+        awk -v dot="${ip}.${port}" -v colon="${ip}:${port}" \
+            '$6 == "ESTABLISHED" && ($5 == dot || $5 == colon) { found = 1 }
+             END { exit !found }' <<<"$connections"
+    else
+        return 2
+    fi
 }
 
 # Process each active pod
@@ -73,10 +87,20 @@ for state_file in "${STATE_DIR}"/*.pod; do
         log "Pod ${pod_id} (${gpu}): RUNNING with no SSH after ${pod_age}s, counting as idle"
     fi
 
-    if [ -n "$ip" ] && has_active_connection "$ip" "$port"; then
-        # Active connection - reset idle timer
+    connected=1
+    if [ -n "$ip" ]; then
+        has_active_connection "$ip" "$port"
+        connected=$?
+    fi
+
+    if [ "$connected" -ne 1 ]; then
+        # In use, or unknown (never counted as idle) - reset idle timer
         rm -f "$idle_file"
-        log "Pod ${pod_id} (${gpu}): active connection to ${ip}:${port}"
+        if [ "$connected" -eq 0 ]; then
+            log "Pod ${pod_id} (${gpu}): active connection to ${ip}:${port}"
+        else
+            log "Pod ${pod_id} (${gpu}): cannot list connections (ss/netstat), treating as in use"
+        fi
     else
         # No connection - increment idle time
         if [ -f "$idle_file" ]; then
