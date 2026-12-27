@@ -24,9 +24,8 @@ Hard-won details this script owns so you don't have to:
     re-sends (up to 3 attempts) only while no evidence has ever appeared, so a slow-but-landed
     send is never re-typed into the now-running agent TUI. Exits nonzero unless the id was
     verified on the statusline.
-  - A partial session id that matches two transcripts resumes an arbitrary one (`head -1` in
-    `pi::resume`, which fuzzy-matches; `claude::resume` takes a prefix and refuses an ambiguous
-    one itself, but a remote send still needs the full id up front). The script resolves the
+  - A partial session id can match two transcripts. `claude::resume` and `pi::resume` refuse an
+    ambiguous prefix, but a remote send still needs the full id up front. The script resolves the
     fragment against the same stores the resolvers search — every `~/.pi*` profile included —
     aborts on ambiguity, and passes the full unique id.
   - A remote session name that already exists (live OR an EXITED skeleton) would be attached or
@@ -58,7 +57,7 @@ LOAD_WINDOW = 90     # once landed, waiting for the agent TUI to show the sessio
 
 # Must cover everything the resolvers search: claude::resume uses exactly these three roots;
 # pi::resume globs every profile ("$HOME"/.pi*/agent/sessions) — searching fewer would let the
-# ambiguity check pass while the alias `head -1`s a different profile's file.
+# ambiguity check pass here and the alias refuse the id once it runs in the tab.
 CLAUDE_ROOTS = ["~/.claude", "~/.claude-ant", "~/.agents"]
 PI_ROOTS = ["~/.pi*/agent/sessions"]
 AGY_ROOTS = ["~/.gemini/antigravity*/brain"]

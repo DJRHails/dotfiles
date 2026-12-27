@@ -110,7 +110,8 @@ BINDING = re.compile(
 
 
 # A process that is only holding a terminal open: a login wrapper, or a shell given no script or
-# command. Anything else in a surface's process tree is work.
+# command. Anything else in a surface's process tree is work. `HUSK_NOISE` in rebuild-durable.py is
+# looser: it judges zellij panes, where prompt helpers (`bash -c`, awk, sed, grep) come and go.
 IDLE_SHELL = re.compile(
     r"""
     ^ (?:
