@@ -508,9 +508,11 @@ def _search_artifact(path: Path, lower_terms: Sequence[str], context_chars: int)
 
 def _search_jsonl(sf: SessionFile, lower_terms: Sequence[str], context_chars: int) -> list[MatchSnippet]:
     matches: list[MatchSnippet] = []
+    # The raw line is JSON, where quotes and backslashes in the text are escaped.
+    raw_terms = [json.dumps(t, ensure_ascii=False)[1:-1] for t in lower_terms]
     with open(sf.path) as f:
         for line_num, raw_line in enumerate(f):
-            if not _all_terms_present(raw_line.lower(), lower_terms):
+            if not _all_terms_present(raw_line.lower(), raw_terms):
                 continue
             try:
                 obj = json.loads(raw_line)
