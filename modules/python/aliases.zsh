@@ -64,11 +64,16 @@ function poetry() {
   # if POETRY_DONT_LOAD_ENV is *not* set, then load .env if it exists
   if [[ -z "$POETRY_DONT_LOAD_ENV" && -f .env ]]; then
       echo 'Loading .env environment variables…'
-      export $(grep -v '^#' .env | tr -d ' ' | xargs)
-      command poetry "$@"
-      local exit_code=$?
-      unset $(grep -v '^#' .env | sed -E 's/(.*)=.*/\1/' | xargs)
-      return $exit_code
+      # xargs strips quotes; one word per line keeps a quoted value's spaces together. Words that
+      # are not NAME=value come from trailing comments.
+      local -a assignments
+      assignments=(${(f)"$(sed -E '/^[[:space:]]*#/d; s/[[:space:]]*=[[:space:]]*/=/' .env | xargs printf '%s\n')"})
+      assignments=(${(M)assignments:#[A-Za-z_]*=*})
+      # The subshell keeps the variables out of this shell and passes on poetry's exit status.
+      (
+        (( ${#assignments} )) && export "${assignments[@]}"
+        command poetry "$@"
+      )
   else
       command poetry "$@"
   fi

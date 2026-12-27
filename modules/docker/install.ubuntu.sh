@@ -11,7 +11,7 @@ platform::sudo apt-get install -y \
     lsb-release
 
 # An existing keyring is kept: gpg would prompt over it, and `--yes` on a failed download would
-# delete it. `--yes` covers the empty file left by an interrupted run.
+# empty it. `--yes` covers the empty file left by an interrupted run.
 [ -s /usr/share/keyrings/docker-archive-keyring.gpg ] \
   || curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
   | platform::sudo gpg --yes --dearmor -o /usr/share/keyrings/docker-archive-keyring.gpg
