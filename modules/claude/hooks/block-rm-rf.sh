@@ -45,6 +45,7 @@ is_forced_recursive_rm() {
 }
 
 while IFS= read -r segment; do
+  [[ $segment == *rm* ]] || continue # the greps below are slow, and this runs on every line
   if is_forced_recursive_rm "$segment" "$RM_WORD" '' \
     || is_forced_recursive_rm "$segment" "$RM_IN_PARENS" ')' \
     || is_forced_recursive_rm "$segment" "$RM_IN_SCRIPT" ")\"'"; then
