@@ -54,6 +54,8 @@ rm -f x
 docker rm -f x
 /tmp/rm/run -rf x
 rg "rm -rf x" docs
+echo "use rm -rf"
+git commit -m "Docs (never rm -rf)"
 bash build.sh -rf
 EOF
 
