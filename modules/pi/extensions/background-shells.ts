@@ -292,8 +292,18 @@ async function raceExitOrBackground(
   }
 }
 
-/** Attach abort + hard-timeout handlers; returns a timeout flag reader and a disposer. */
-function attachControls(child: ChildProcess, signal: AbortSignal | undefined, timeout: number | undefined) {
+/**
+ * Attach abort + hard-timeout handlers; returns a timeout flag reader and a disposer.
+ *
+ * The disposer only detaches the abort signal. The timeout runs until the command
+ * exits, so it still kills a command that has moved to the background.
+ */
+function attachControls(
+  child: ChildProcess,
+  exitPromise: Promise<number | null>,
+  signal: AbortSignal | undefined,
+  timeout: number | undefined,
+) {
   let timedOut = false;
   let handle: NodeJS.Timeout | undefined;
   const onAbort = () => {
@@ -304,6 +314,7 @@ function attachControls(child: ChildProcess, signal: AbortSignal | undefined, ti
       timedOut = true;
       if (child.pid) killProcessTree(child.pid);
     }, timeout * 1000);
+    void exitPromise.then(() => clearTimeout(handle));
   }
   if (signal) {
     if (signal.aborted) onAbort();
@@ -312,7 +323,6 @@ function attachControls(child: ChildProcess, signal: AbortSignal | undefined, ti
   return {
     timedOut: () => timedOut,
     dispose: () => {
-      if (handle) clearTimeout(handle);
       if (signal) signal.removeEventListener("abort", onAbort);
     },
   };
@@ -328,7 +338,7 @@ async function runBash(params: BashParams, signal: AbortSignal | undefined, cwd:
   child.stdout?.on("data", onData);
   child.stderr?.on("data", onData);
   const exitPromise = waitForExit(child);
-  const controls = attachControls(child, signal, timeout);
+  const controls = attachControls(child, exitPromise, signal, timeout);
   try {
     if (run_in_background) {
       finalizeAsBackground(shell, true, exitPromise);
