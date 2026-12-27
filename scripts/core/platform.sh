@@ -12,10 +12,6 @@ platform::is_linux() {
    [[ $(uname -s) == "Linux" ]]
 }
 
-platform::is_ubuntu() {
-  [[ $(platform::os) == "ubuntu" ]]
-}
-
 platform::os() {
   local os=""
   if platform::is_osx
@@ -61,8 +57,6 @@ platform::is_supported_version() {
         v2[i]=0
     fi
 
-    # DEBUG: Wrapped in strings as seems like invalid syntax,
-    # may have broken this.
     if (( "10#${v1[i]}" < "10#${v2[i]}" )); then
       return 1
     elif (( "10#${v1[i]}" > "10#${v2[i]}" )); then
@@ -163,19 +157,6 @@ platform::screenshot() {
     fi
 }
 
-
-platform::notify() {
-  local title="${1:-Notification}"
-  local message="${2:-}"
-
-  if platform::is_osx; then
-    osascript -e "display notification \"$message\" with title \"$title\""
-  elif platform::command_exists "notify-send"; then
-    notify-send "$title" "$message"
-  else
-    log::warning "$title: $message"
-  fi
-}
 
 platform::main_package_manager() {
   if platform::is_osx; then

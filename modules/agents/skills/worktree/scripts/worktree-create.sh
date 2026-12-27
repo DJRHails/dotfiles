@@ -329,11 +329,6 @@ done
 # --- Phase 2: bootstrap worktrees in parallel -------------------------
 # Export what the bootstrap function needs
 export MAIN NM_LIST CONFIG_LIST
-# Only re-export cpow if it's a shell function (shim); the real binary
-# at ~/.files/bin/cpow is already on PATH for subshells.
-if declare -F cpow >/dev/null 2>&1; then
-  export -f cpow
-fi
 export -f worktree::info worktree::warn
 
 # Initialise each submodule that MAIN has checked out, borrowing MAIN's objects through
@@ -397,17 +392,6 @@ worktree::bootstrap() {
         cpow "$src" "$dst"
       done <<<"$pairs"
     fi
-  else
-    # Fallback: sequential cpow (cpow absent — shim or plain cp chain)
-    while IFS= read -r main_nm; do
-      [[ -z "$main_nm" ]] && continue
-      rel=${main_nm#"$MAIN"/}
-      wt_nm="$wt/$rel"
-      parent=$(dirname "$wt_nm")
-      [[ -d "$parent" ]] || continue
-      [[ -e "$wt_nm" ]] && continue
-      cpow "$main_nm" "$wt_nm"
-    done <"$NM_LIST"
   fi
 
   local f wt_f

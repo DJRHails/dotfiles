@@ -183,10 +183,7 @@ Output JSON only, no code fences, no preamble.'
 
 CURATE_INPUT=$(printf '=== RECENT EXPERIMENT_LOG (tail) ===\n%s\n\n=== DRAFT ENTRY FOR LATEST TURN ===\n%s' \
   "$(tail -n "$TAILLINES" "$LOG" | head -c "$MAXCHARS")" "$DRAFT")
-DECISION=""
-if [[ -n "$KEY" ]]; then
-  DECISION=$(anthropic_call "$CURATE_MODEL" "$SYS_CURATE" "$CURATE_INPUT" 800 | extract_json)
-fi
+DECISION=$(anthropic_call "$CURATE_MODEL" "$SYS_CURATE" "$CURATE_INPUT" 800 | extract_json)
 
 ACTION=$(printf '%s' "$DECISION" | jq -r '.action // empty' 2>/dev/null || true)
 CTITLE=$(printf '%s' "$DECISION" | jq -r '.title // empty' 2>/dev/null || true)

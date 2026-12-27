@@ -217,20 +217,6 @@ def _post(path: str, payload: dict, jar) -> dict:
     return r.json()
 
 
-def _load_page_chunk(page_uuid: str, jar, chunk: int = 0) -> dict:
-    return _post(
-        "loadPageChunk",
-        {
-            "pageId": page_uuid,
-            "limit": 100,
-            "chunkNumber": chunk,
-            "cursor": {"stack": []},
-            "verticalColumns": False,
-        },
-        jar,
-    )
-
-
 @cached(_cache)
 def _collect_blocks(page_uuid: str, jar) -> dict[str, NotionBlock]:
     """Walk `loadPageChunk` pagination and return validated blocks keyed by id.

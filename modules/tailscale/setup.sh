@@ -35,5 +35,3 @@ case "$tailscale_backend_state" in
     log::warning "Tailscale backend state '$tailscale_backend_state' — resolve manually, then re-run this module"
     ;;
 esac
-
-unset tailscale_status_json tailscale_backend_state

@@ -30,5 +30,3 @@ while read -r vault; do
     log::warning "agent config names vault '$vault', which this account cannot see"
   fi
 done < <(sed -n 's/^vault[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' "$agent_config")
-
-unset agent_sock agent_config

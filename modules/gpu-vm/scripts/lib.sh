@@ -191,7 +191,7 @@ get_or_create_pod() {
             0)
                 local ssh_addr
                 ssh_addr=$(get_pod_ssh "$pod_id")
-                if [ -n "$ssh_addr" ] && [ "$ssh_addr" != "null" ]; then
+                if [ -n "$ssh_addr" ]; then
                     local ip port
                     ip=$(echo "$ssh_addr" | cut -d: -f1)
                     port=$(echo "$ssh_addr" | cut -d: -f2)
@@ -235,7 +235,7 @@ get_or_create_pod() {
     while [ "$elapsed" -lt "$BOOT_TIMEOUT" ]; do
         local ssh_addr
         ssh_addr=$(get_pod_ssh "$pod_id")
-        if [ -n "$ssh_addr" ] && [ "$ssh_addr" != "null" ]; then
+        if [ -n "$ssh_addr" ]; then
             local ip port
             ip=$(echo "$ssh_addr" | cut -d: -f1)
             port=$(echo "$ssh_addr" | cut -d: -f2)

@@ -26,6 +26,7 @@ keyring is unreachable — supply it through `$OVERLEAF_SESSION_COOKIE` or
 browser when set. `overleaf.py session` says whether the one it found still works.
 """
 
+import html
 import http.cookiejar
 import json
 import os
@@ -482,10 +483,7 @@ def browser_cookies(browser: Browser) -> http.cookiejar.CookieJar:
     Cookies are never mixed across profiles: the load-balancer pin has to belong to the
     same session as the cookie it accompanies.
     """
-    loader = getattr(browser_cookie3, browser.value, None)
-    if loader is None:
-        err.print(f"[red]browser_cookie3 has no reader for {browser.value}[/red]")
-        raise typer.Exit(2)
+    loader = getattr(browser_cookie3, browser.value)
     domain = overleaf_host().removeprefix("www.")
     profiles = _profile_cookie_files(browser)
     _vprint(f"[dim]{browser.value}: {len(profiles) or 'no'} profile store(s) to try[/dim]")
@@ -539,16 +537,6 @@ def _url(path: str) -> str:
     return f"https://{overleaf_host()}{path}"
 
 
-_HTML_ESCAPES = (
-    ("&quot;", '"'),
-    ("&#34;", '"'),
-    ("&#39;", "'"),
-    ("&lt;", "<"),
-    ("&gt;", ">"),
-    ("&amp;", "&"),
-)
-
-
 def page_metas(text: str) -> dict[str, str]:  # allow-dict: a name→raw-JSON index
     """Every `ol-*` meta tag on a page, name → unescaped content.
 
@@ -558,10 +546,7 @@ def page_metas(text: str) -> dict[str, str]:  # allow-dict: a name→raw-JSON in
     """
     out: dict[str, str] = {}
     for match in _META_CONTENT_RE.finditer(text):
-        content = match.group("content")
-        for escaped, plain in _HTML_ESCAPES:
-            content = content.replace(escaped, plain)
-        out[match.group("name")] = content
+        out[match.group("name")] = html.unescape(match.group("content"))
     return out
 
 
@@ -984,9 +969,7 @@ def projects_new(
         },
         timeout=60,
     )
-    if resp.status_code != 200:
-        err.print(f"[red]/project/new: HTTP {resp.status_code}[/red] {resp.text[:200]}")
-        raise typer.Exit(2)
+    _require_ok(resp, "/project/new")
     created = NewProject.model_validate(resp.json())
     url = f"https://{overleaf_host()}/project/{created.project_id}"
     Console().print(f"{created.project_id}  [dim]{url}[/dim]")
@@ -1149,9 +1132,7 @@ def compile_project(
         headers=_write_headers(jar, resolved.id),
         timeout=600,
     )
-    if resp.status_code != 200:
-        err.print(f"[red]compile: HTTP {resp.status_code}[/red] {resp.text[:200]}")
-        raise typer.Exit(2)
+    _require_ok(resp, "compile")
     result = CompileResult.model_validate(resp.json())
     console = Console()
     colour = "green" if result.status == "success" else "red"

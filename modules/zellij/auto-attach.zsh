@@ -117,8 +117,6 @@
     [[ -z $id_part ]] && id_part="${CMUX_WORKSPACE_ID[1,8]}-${CMUX_SURFACE_ID[1,8]}"
     id_part="${(L)id_part//[^a-z0-9-]/-}"
     local session="cmux-${host_label:-unknown}-${id_part}"
-    session="${session//\//-}"
-    session="${session// /-}"
 
     # Explicit session override: lets tooling bind THIS surface to a specific session
     # (e.g. resurrect an existing one) instead of the default UUID-derived name. Checks
