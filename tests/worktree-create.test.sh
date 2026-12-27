@@ -134,6 +134,41 @@ check "worktree status is clean" "" "$(git -C "$wt" status --porcelain)"
 check ".env is copied" "SECRET=1" "$(cat "$wt/.env")"
 check "node_modules is copied" "module.exports = 1" "$(cat "$wt/node_modules/pkg/index.js")"
 
+# --- failures are all reported, and fail the run -----------------------------
+# A cpow that cannot write into any worktree named boom*, so those bootstrap jobs fail.
+mkdir -p "$work/bin"
+cat >"$work/bin/cpow" <<'CPOW'
+#!/usr/bin/env bash
+case "$1" in
+  --batch-dirs) while IFS=$'\t' read -r src dst; do cp -R "$src" "$dst" || exit 1; done ;;
+  --batch-files) exit 1 ;;
+  *)
+    [[ "$2" == */worktrees/boom*/* ]] && exit 1
+    cp -R "$1" "$2"
+    ;;
+esac
+CPOW
+chmod +x "$work/bin/cpow"
+create_status() {
+  status=0
+  out="$(cd "$main" && PATH="$work/bin:$PATH" "$runner" "$create" "$@" 2>&1)" || status=$?
+}
+reported() { grep -qF "$1" <<<"$out" && echo yes || echo no; }
+
+create_status boom1 boom2 fine
+check "failed bootstrap jobs exit non-zero" "1" "$status"
+check "every failed bootstrap job is counted" "yes" "$(reported '2 bootstrap job(s) failed')"
+
+# main is checked out in the root, so `git worktree add` refuses it.
+create_status main
+check "no worktree created exits non-zero" "1" "$status"
+check "no worktree created is reported" "yes" "$(reported '1 worktree(s) could not be created')"
+
+create_status main other
+check "one failed worktree among several exits non-zero" "1" "$status"
+check "the other worktree is still created" "other" \
+  "$(git -C "$main/.data/worktrees/other" branch --show-current)"
+
 if ((fails > 0)); then
   printf '%d check(s) failed\n' "$fails"
   exit 1
