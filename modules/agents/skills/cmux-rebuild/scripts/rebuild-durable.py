@@ -147,7 +147,11 @@ def local_meaningful() -> set[str]:
     build, …) — the complement of zellij::sweep-husks' idle set. Judged by processes, not screen
     text: dump-screen is blank for detached sessions and alternate-screen TUIs."""
     procs: dict[str, tuple[str, str]] = {}  # pid -> (ppid, command)
-    for ln in sh(["ps", "-axww", "-o", "pid=,ppid=,command="]).stdout.splitlines():
+    ps = sh(["ps", "-axww", "-o", "pid=,ppid=,command="])
+    if ps.returncode:
+        # An empty set here reads as "every session is idle", which gets surfaces closed.
+        raise RuntimeError(f"ps failed (exit {ps.returncode}): {ps.stderr.strip()}")
+    for ln in ps.stdout.splitlines():
         parts = ln.split(None, 2)
         if len(parts) == 3 and parts[0].isdigit():
             procs[parts[0]] = (parts[1], parts[2])

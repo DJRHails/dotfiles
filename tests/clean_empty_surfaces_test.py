@@ -1,4 +1,5 @@
-"""Regression pin for clean-empty-surfaces.py's cmux_tree() fail-loud behavior.
+"""Regression pins for clean-empty-surfaces.py: it closes surfaces, so a failed read is never
+"empty". cmux_tree() fails loud; classify() answers `unknown` or `keep`.
 
 A timed-out `cmux tree` used to parse as zero surfaces and print "no empty surfaces" —
 indistinguishable from a genuinely clean tree, silently cancelling the cleanup (PR #112).
@@ -78,3 +79,55 @@ def test_hung_call_is_a_retryable_attempt(monkeypatch) -> None:
     monkeypatch.setattr(ces.subprocess, "run", _fake_run([hang, (0, GOOD_TREE)], calls))
     assert ces.cmux_tree() == GOOD_TREE
     assert len(calls) == 2
+
+
+SURFACE = {"ref": "surface:26", "uuid": "AD03747D-1111-2222-3333-444455554665",
+           "kind": "terminal", "title": "t", "ws": {"uuid": "CD036294"}}
+TOP = "0\t1\t1\tprocess\t100\tsurface:26\tzsh\n0\t1\t1\tprocess\t900\tsurface:1\tzsh"
+IDLE_PS = "100 1 -zsh\n900 1 -zsh"
+
+
+def _classify(monkeypatch, *, screen="$ ", binding="", top=TOP, ps=IDLE_PS) -> str:
+    """The verdict with each read answered by a string, or failing (None) / hanging ("hang")."""
+
+    def run(cmd, **kw):
+        if cmd[0] == "ps":
+            out = ps
+        else:
+            out = {"read-screen": screen, "surface": binding, "top": top}[cmd[1]]
+        if out == "hang":
+            raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+        return subprocess.CompletedProcess(cmd, out is None, stdout=out or "", stderr="boom")
+
+    monkeypatch.setattr(ces.subprocess, "run", run)
+    monkeypatch.setattr(ces.time, "sleep", lambda _: None)
+    return ces.classify(SURFACE, set())[0]
+
+
+@pytest.mark.parametrize("failure", [None, "hang"])
+@pytest.mark.parametrize("read", ["screen", "binding"])
+def test_failed_surface_read_is_unknown(monkeypatch, read: str, failure) -> None:
+    assert _classify(monkeypatch, **{read: failure}) == "unknown"
+
+
+@pytest.mark.parametrize("read", ["top", "ps"])
+@pytest.mark.parametrize("screen", ["", "$ "])
+def test_unreadable_process_tree_is_unknown(monkeypatch, read: str, screen: str) -> None:
+    assert _classify(monkeypatch, screen=screen, **{read: None}) == "unknown"
+
+
+@pytest.mark.parametrize("job", ["sleep 3600", "bash ./serve.sh", "grep -r x /", "sh -c wait"])
+@pytest.mark.parametrize("screen", ["", "$ run-it"])
+def test_shell_with_a_running_job_is_kept(monkeypatch, job: str, screen: str) -> None:
+    assert _classify(monkeypatch, screen=screen, ps=f"{IDLE_PS}\n101 100 {job}") == "keep"
+
+
+@pytest.mark.parametrize("shell", ["-zsh", "/bin/zsh -il", "-/bin/bash", "login -flp me /bin/zsh"])
+def test_idle_shell_is_still_empty(monkeypatch, shell: str) -> None:
+    assert _classify(monkeypatch, ps=f"100 1 {shell}\n900 1 -zsh") == "empty-idle-shell"
+
+
+def test_exited_terminal_is_still_a_husk(monkeypatch) -> None:
+    others_only = "0\t1\t1\tprocess\t900\tsurface:1\tzsh"
+    assert _classify(monkeypatch, screen="", top=others_only) == "empty-dead-husk"
+    assert _classify(monkeypatch, top=others_only) == "unknown"
