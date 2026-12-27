@@ -145,7 +145,8 @@ scan_phrases() {
 }
 
 # Counted per file rather than reported per line: one instance is a choice, a
-# page of them is a paste. Counts are matching lines, or every match with `each`.
+# page of them is a paste. Counts are matching lines, or every match in
+# prose lines with `each`.
 count() {
   local category="$1" pattern="$2" threshold="$3" noun="$4" unit="${5:-line}"
   printf 'count\t%s\t%s\t%s\t%s\t%s\n' "$category" "$pattern" "$threshold" "$noun" "$unit"

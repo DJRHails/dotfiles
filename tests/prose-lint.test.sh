@@ -168,6 +168,8 @@ flags "four dashes on one line" excessive-em-dash \
   "One — two. Three — four. Five — six. Seven — eight."
 ignores "two paired parentheticals" excessive-em-dash \
   "One — two — three. Four — five — six."
+ignores "dashes as empty table cells" excessive-em-dash \
+  $'| a | — | — | — |\n| b | — | — | 4 |\n| c | 3 | — | 4 |'
 
 # A word repeated on a line is one hit, whatever character precedes each use.
 repeats=$(categories_for "Robust, robust and (robust results." | grep -c '^\[banned-vocab\]$')

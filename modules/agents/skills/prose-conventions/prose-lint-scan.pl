@@ -4,7 +4,7 @@
 # Usage: prose-lint-scan.pl <file ...>   (rules on stdin, one per line, in report order)
 #   scan   <category> <pattern>                     report each matching line
 #   count  <category> <pattern> <threshold> <noun> <line|each>
-#          report a file with more matching lines, or matches with `each`
+#          report a file with more matching lines, or matches in prose lines with `each`
 # Fields are tab-separated. Consecutive `count` rules are reported file by file.
 # Exits 1 when anything matched, 2 when a file cannot be read.
 use strict;
@@ -75,6 +75,8 @@ sub count {
     my $re = compile($pattern, '-i');
     my $matching = 0;
     for my $line (@{ $file->{lines} }) {
+        # A table row can hold a dash in every empty cell.
+        next if $unit eq 'each' && !is_prose($line);
         my @found = $line =~ /$re/g;
         $matching += $unit eq 'each' ? @found : !!@found;
     }
