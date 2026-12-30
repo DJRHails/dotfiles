@@ -47,6 +47,20 @@ repos:
         language: system
         files: ^(modules/claude/hooks/(block_unscoped_scancel\.py|lib/.*)|tests/block_unscoped_scancel_test\.py)$
         pass_filenames: false
+      # Shares its lexer (hooks/lib) with the scancel guard, so a change there needs both suites.
+      - id: pkill-hook-tests
+        name: self-matching pkill guard hook suite
+        entry: python3 tests/block_self_matching_pkill_test.py
+        language: system
+        files: ^(modules/claude/hooks/(block_self_matching_pkill\.py|lib/.*)|tests/block_self_matching_pkill_test\.py)$
+        pass_filenames: false
+      # A miss here deletes files for good, or commits an encrypted file's text in the clear.
+      - id: command-guards-tests
+        name: rm and encryption guard hook suite
+        entry: bash tests/command-guards.test.sh
+        language: system
+        files: ^(modules/claude/hooks/(block-rm-rf\.sh|check-encryption\.sh|lib/.*)|tests/command-guards\.test\.sh)$
+        pass_filenames: false
       - id: scancel-mine-tests
         name: scancel-mine behaviour suite
         entry: zsh -f tests/scancel-mine.test.zsh

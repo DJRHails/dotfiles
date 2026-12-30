@@ -51,6 +51,7 @@ from lib.shell_walk import (  # noqa: E402
     LOOKUP_COMMANDS,
     MENTION_ONLY_COMMANDS,
     SHELL_KEYWORDS,
+    command_substitutions,
     drop_free_text_values,
     split_segments,
     strip_runner_args,
@@ -238,19 +239,36 @@ def blocked_matchers(
     offenders: list[str] = []
     depth = 0
     for segment in split_segments(tokenize(command)):
-        for token in segment:
-            if token in LOOP_KEYWORDS:
-                depth += 1
-            elif token == "done":
-                depth = max(0, depth - 1)
-            elif token not in SHELL_KEYWORDS:
-                break  # left command position: keywords past here are data
+        depth = _loop_depth(segment, depth)
         offenders.extend(
             _offenders_in_segment(
                 segment, in_loop=in_loop or depth > 0, self_excluded=self_excluded
             )
         )
+    for before, body in command_substitutions(command):
+        # Quoted, a substitution lexed as part of a VAR= prefix or of an echo's data, but the
+        # shell runs it all the same.
+        if not any(matcher in body for matcher in MATCHERS):
+            continue
+        depth = 0
+        for segment in split_segments(tokenize(before)):
+            depth = _loop_depth(segment, depth)
+        offenders.extend(
+            blocked_matchers(body, in_loop=in_loop or depth > 0, self_excluded=self_excluded)
+        )
     return offenders
+
+
+def _loop_depth(segment: list[str], depth: int) -> int:
+    """How many loops enclose ``segment``, given how many enclosed the one before it."""
+    for token in segment:
+        if token in LOOP_KEYWORDS:
+            depth += 1
+        elif token == "done":
+            depth = max(0, depth - 1)
+        elif token not in SHELL_KEYWORDS:
+            break  # left command position: keywords past here are data
+    return depth
 
 
 def _command_from_payload(raw: str) -> str | None:

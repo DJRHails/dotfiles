@@ -16,6 +16,7 @@ unrecognised head as *possibly* running its arguments and fail CLOSED. Only
 
 from __future__ import annotations
 
+import re
 import shlex
 
 # Wrappers whose first bare operand is a VALUE, not the wrapped command: `timeout 60 …`,
@@ -118,6 +119,30 @@ PUNCTUATION_CHARS = frozenset("();<>|&")
 # Longest operator first, so `&&` is not read as two `&` and `<<<` not as `<<` plus `<`.
 MAX_OPERATOR_LENGTH = 3
 
+# A heredoc whose delimiter is quoted or escaped, which tells the shell to expand nothing in it.
+_LITERAL_HEREDOC = re.compile(
+    r"""(?x)                    # verbose
+    (?<! <) << (?! <) -? \s*    # `<<` or `<<-`, but not a `<<<` here-string
+    ['"\\]                      # the quote or backslash that makes the body literal
+    (?P<delimiter> [^'"\s;&|<>()]+ )
+    """
+)
+
+
+# A backslash-newline, which the shell deletes. After an even run of backslashes the last one
+# is itself escaped, so the newline still ends the command.
+_CONTINUATION = re.compile(
+    r"""(?x)                    # verbose
+    (?<! \\) (?P<escaped> (?: \\\\ )* )
+    \\ \n
+    """
+)
+
+
+def _logical_lines(command: str) -> list[str]:
+    """The lines of ``command``, each backslash-continued line joined to the next."""
+    return _CONTINUATION.sub(r"\g<escaped>", command).splitlines()
+
 
 def tokenize(command: str) -> list[str]:
     """Split a shell command into tokens, keeping operators as their own tokens.
@@ -127,7 +152,7 @@ def tokenize(command: str) -> list[str]:
     multi-line script into one command and hide every invocation after line one.
     """
     tokens: list[str] = []
-    for line in command.splitlines():
+    for line in _logical_lines(command):
         lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
         lexer.whitespace_split = True
         try:
@@ -163,6 +188,94 @@ def split_operator_run(token: str) -> list[str]:
         else:
             return [token]  # an unknown punctuation run: leave it for the caller to see
     return parts
+
+
+def command_substitutions(command: str) -> list[tuple[str, str]]:
+    """Every ``$(…)`` and backtick body in ``command``, as ``(text before it, body)`` pairs.
+
+    ``tokenize`` folds a quoted substitution into its token, so ``x="$(pkill -f y)"`` reads as a
+    VAR= prefix and ``echo "$(pkill -f y)"`` as data to print, yet the shell runs both. Single
+    quotes and backslashes really do suppress a substitution, so those are left out.
+
+    Reads line by line, as ``tokenize`` does. The text before has any open double quote closed, so
+    a caller can lex it to learn what encloses the body. A nested substitution stays inside its
+    parent's body: callers recurse.
+    """
+    found: list[tuple[str, str]] = []
+    before = ""
+    literal_until = None  # the delimiter of a heredoc the shell will not expand
+    for line in _logical_lines(command):
+        if literal_until is None:
+            found.extend((before + prefix, body) for prefix, body in _line_substitutions(line))
+            literal_until = _literal_heredoc_delimiter(line)
+        elif line.strip() == literal_until:
+            literal_until = None
+        before += line + "\n"
+    return found
+
+
+def _line_substitutions(line: str) -> list[tuple[str, str]]:
+    found: list[tuple[str, str]] = []
+    in_double = False
+    index = 0
+    while index < len(line):
+        char = line[index]
+        if char == "\\":
+            index += 2
+            continue
+        if char == "'" and not in_double and "'" in line[index + 1 :]:
+            index = line.index("'", index + 1) + 1
+            continue
+        opener = "$(" if line.startswith("$(", index) else "`" if char == "`" else ""
+        if opener:
+            start = index + len(opener)
+            end = _substitution_end(line, start, opener)
+            found.append((line[:index] + ('"' if in_double else ""), line[start:end]))
+            index = end + 1
+            continue
+        if char == '"':
+            in_double = not in_double
+        index += 1
+    return found
+
+
+def _substitution_end(line: str, index: int, opener: str) -> int:
+    """Where the substitution whose body starts at ``index`` closes; the line's end if never."""
+    in_double = False
+    depth = 0
+    while index < len(line):
+        char = line[index]
+        if char == "\\":
+            index += 1  # and the character it escapes, below
+        elif opener == "`":
+            if char == "`":
+                return index
+        elif char == "'" and not in_double and "'" in line[index + 1 :]:
+            index = line.index("'", index + 1)
+        elif char == '"':
+            in_double = not in_double
+        elif line.startswith("$(", index):
+            index = _substitution_end(line, index + 2, "$(")  # quoting starts afresh inside
+        elif not in_double and char == "(":
+            depth += 1
+        elif not in_double and char == ")":
+            if depth == 0:
+                return index
+            depth -= 1
+        index += 1
+    return len(line)
+
+
+def _literal_heredoc_delimiter(line: str) -> str | None:
+    """The delimiter of a quoted heredoc (``<<'EOF'``) that ``line`` opens as plain data.
+
+    The shell expands nothing inside one, so a backticked command in prose written that way never
+    runs. Fed to a command runner (``bash <<'EOF'``) the body does run, so that is not data.
+    """
+    if any(token.rsplit("/", 1)[-1] in COMMAND_RUNNERS for token in tokenize(line)):
+        return None
+    match = _LITERAL_HEREDOC.search(line)
+    return match["delimiter"] if match else None
 
 
 def split_segments(tokens: list[str]) -> list[list[str]]:

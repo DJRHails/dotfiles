@@ -95,6 +95,10 @@
           {
             "type": "command",
             "command": "python3 ~/.files/modules/claude/hooks/block_unscoped_scancel.py"
+          },
+          {
+            "type": "command",
+            "command": "python3 ~/.files/modules/claude/hooks/block_self_matching_pkill.py"
           }
         ]
       }
@@ -142,6 +146,11 @@
           {
             "type": "command",
             "command": "python3 ~/.files/modules/claude/hooks/sync_cmux_tab.py"
+          },
+          {
+            "type": "command",
+            "command": "bash ~/.files/modules/claude/hooks/check_login_session.sh",
+            "timeout": 10
           }
         ]
       }
