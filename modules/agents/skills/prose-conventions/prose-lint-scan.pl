@@ -3,7 +3,8 @@
 #
 # Usage: prose-lint-scan.pl <file ...>   (rules on stdin, one per line, in report order)
 #   scan   <category> <pattern>                     report each matching line
-#   count  <category> <pattern> <threshold> <noun>  report a file with more matching lines
+#   count  <category> <pattern> <threshold> <noun> <line|each>
+#          report a file with more matching lines, or matches in prose lines with `each`
 # Fields are tab-separated. Consecutive `count` rules are reported file by file.
 # Exits 1 when anything matched, 2 when a file cannot be read.
 use strict;
@@ -70,9 +71,15 @@ sub scan {
 }
 
 sub count {
-    my ($file, $category, $pattern, $threshold, $noun) = @_;
+    my ($file, $category, $pattern, $threshold, $noun, $unit) = @_;
     my $re = compile($pattern, '-i');
-    my $matching = grep { $_ =~ $re } @{ $file->{lines} };
+    my $matching = 0;
+    for my $line (@{ $file->{lines} }) {
+        # A table row can hold a dash in every empty cell.
+        next if $unit eq 'each' && !is_prose($line);
+        my @found = $line =~ /$re/g;
+        $matching += $unit eq 'each' ? @found : !!@found;
+    }
     return if $matching <= $threshold;
     $total_hits++;
     printf "$yellow%-24s$reset $red%s %s$reset  $cyan%s$reset\n",
@@ -91,7 +98,7 @@ while (my $rule = shift @rules) {
         next;
     }
     my @counts = (\@fields);
-    push @counts, [@{ shift @rules }[1 .. 4]] while @rules && $rules[0][0] eq 'count';
+    push @counts, [@{ shift @rules }[1 .. 5]] while @rules && $rules[0][0] eq 'count';
     for my $file (@files) {
         count($file, @$_) for @counts;
     }

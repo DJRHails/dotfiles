@@ -39,9 +39,15 @@ awk '
   {
     # Remove markdown formatting
     gsub(/\[\^[^\]]*\]:?/, "")               # footnote markers and definitions
-    gsub(/\[([^\]]*)\]\([^\)]*\)/, "\\1")  # links
+    gsub(/!\[[^\]]*\]\([^\)]*\)/, "")      # inline images
+    # links: keep the text, drop the URL (BSD awk has no gensub)
+    while (match($0, /\[[^\]]*\]\([^\)]*\)/)) {
+      link = substr($0, RSTART, RLENGTH)
+      text = substr(link, 2, index(link, "](") - 2)
+      $0 = substr($0, 1, RSTART - 1) text substr($0, RSTART + RLENGTH)
+    }
     gsub(/[*_`~]/, "")                       # bold/italic/code
-    gsub(/!\[([^\]]*)\]/, "")                # images
+    gsub(/!\[([^\]]*)\]/, "")                # reference images
 
     print
   }

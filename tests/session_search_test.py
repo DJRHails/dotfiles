@@ -10,6 +10,8 @@ import sqlite3
 import sys
 from pathlib import Path
 
+import pytest
+
 _SCRIPT = (
     Path(__file__).resolve().parent.parent
     / "modules/agents/skills/session-search/scripts/search.py"
@@ -215,3 +217,12 @@ def test_unreadable_agy_summaries_db_warns(tmp_path: Path, monkeypatch, capsys) 
     err = capsys.readouterr().err
     assert "conversation_summaries.db" in err
     assert "no such column" in err
+
+
+@pytest.mark.parametrize("query", ['say "hello"', r"C:\Users"])
+def test_query_with_json_escaped_characters_matches(tmp_path: Path, query: str) -> None:
+    path = tmp_path / "session.jsonl"
+    record = {"type": "user", "message": {"role": "user", "content": f"we {query} here"}}
+    path.write_text(json.dumps(record) + "\n")
+    session = ss.SessionFile(file_id=TOP_ID, path=path, source=ss.SessionSource.CLAUDE)
+    assert ss.search_session(session, [query], 80)

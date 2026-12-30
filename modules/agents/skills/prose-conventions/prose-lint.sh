@@ -145,10 +145,11 @@ scan_phrases() {
 }
 
 # Counted per file rather than reported per line: one instance is a choice, a
-# page of them is a paste. Counts are matching lines, not occurrences.
+# page of them is a paste. Counts are matching lines, or every match in
+# prose lines with `each`.
 count() {
-  local category="$1" pattern="$2" threshold="$3" noun="$4"
-  printf 'count\t%s\t%s\t%s\t%s\n' "$category" "$pattern" "$threshold" "$noun"
+  local category="$1" pattern="$2" threshold="$3" noun="$4" unit="${5:-line}"
+  printf 'count\t%s\t%s\t%s\t%s\t%s\n' "$category" "$pattern" "$threshold" "$noun" "$unit"
 }
 
 any_of() {
@@ -191,7 +192,10 @@ rules() {
   scan takeaway-announcement "${TAKEAWAY_ANNOUNCEMENTS[@]}"
   scan punchline-abstraction "${PUNCHLINE_ABSTRACTIONS[@]}"
 
-  count excessive-em-dash '—' 3 "em dashes"
+  # A paired parenthetical is one use, so a second dash in the same sentence
+  # belongs to the first. Closing quotes and brackets may follow the full stop.
+  # shellcheck disable=SC1112  # the curly quotes are the pattern, not syntax
+  count excessive-em-dash '—(?:(?:(?![.!?]["”’)\]*_]*\s)[^—])*—)?' 3 "em dash uses" each
   # shellcheck disable=SC1112  # the curly quotes are the pattern, not syntax
   count curly-quotes '[“”‘’]' 0 "lines with curly quotes"
   count emoji-heading '^#{1,6} .*[\x{1F300}-\x{1FAFF}\x{2190}-\x{27BF}\x{FE0F}]' \

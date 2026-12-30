@@ -381,6 +381,7 @@ def _render(blocks: dict[str, NotionBlock], root: str) -> str:
                 n += 1
             else:
                 walk(cid, depth + 1 if btype not in {"page"} else 0)
+                n = 1
 
     walk(root, 0)
     out = "\n".join(line for line in lines if line is not None)
