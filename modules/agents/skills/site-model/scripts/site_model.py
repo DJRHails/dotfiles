@@ -52,9 +52,10 @@ BLOCKED = re.compile(
 )
 ALIASES = re.compile(
     r"""(?mx)
-    ^aliases:[ ]*(?P<hosts>\S.*)$   # optional front-matter line: other domains, comma separated
+    ^aliases:[ ]*(?P<hosts>.*)$   # optional front-matter line: other domains, comma separated
     """
 )
+HOST = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)+")
 app = typer.Typer(add_completion=False, no_args_is_help=True, help=__doc__)
 
 
@@ -90,7 +91,7 @@ def home(kind: str) -> Path:
 def host_of(target: str) -> str:
     """`https://www.Example.com/a` and `example.com` both give `example.com`."""
     host = urlsplit(target if "//" in target else f"//{target}").hostname or ""
-    if not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", host):
+    if not HOST.fullmatch(host):
         raise fail(f"{target!r} is not a website address")
     return host.removeprefix("www.")
 
@@ -153,6 +154,14 @@ def lint_model(text: str) -> list[str]:
         problems.append("model.md still has a TODO from the template")
     if not CHECKED.search(text):
         problems.append("model.md front matter needs a `checked: never` line")
+    aliases = ALIASES.search(text)
+    for alias in aliases["hosts"].split(",") if aliases else []:
+        name = alias.strip()
+        if not HOST.fullmatch(name) or name.startswith("www."):
+            problems.append(
+                f"alias {name!r} never matches: write `aliases: other.com, another.com`, "
+                "lowercase and without `www.`"
+            )
     unconfirmed = text.partition("\n## Unconfirmed\n")[2].partition("\n## ")[0]
     for bullet in re.split(r"\n(?=- )", "\n" + unconfirmed.strip()):
         if bullet.strip().startswith("- ") and "Until confirmed:" not in bullet:
