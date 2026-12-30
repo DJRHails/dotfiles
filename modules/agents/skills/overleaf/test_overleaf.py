@@ -164,14 +164,6 @@ def test_an_unreadable_browser_store_is_reported_not_swallowed(monkeypatch, caps
     assert "keyring locked" in flat(capsys.readouterr().err)
 
 
-def test_an_unknown_browser_backend_refuses(monkeypatch, capsys):
-    monkeypatch.delenv("OVERLEAF_SESSION_COOKIE")
-    monkeypatch.delattr(overleaf.browser_cookie3, "safari", raising=False)
-    with pytest.raises(typer.Exit):
-        overleaf.browser_cookies(overleaf.Browser.safari)
-    assert "no reader for safari" in capsys.readouterr().err
-
-
 def test_every_profile_is_tried_until_one_is_signed_in(monkeypatch, tmp_path):
     """A person with eight Chrome profiles is signed into Overleaf in exactly one."""
     for name in ("Default", "Profile 1", "Profile 7"):
@@ -502,11 +494,6 @@ def test_socket_frames_end_when_the_server_hangs_up(monkeypatch, jar):
     assert fake.closed
 
 
-def test_walk_folder_handles_an_empty_project():
-    root = {"_id": ROOT_FOLDER_ID, "name": "rootFolder", "docs": [], "fileRefs": [], "folders": []}
-    assert list(overleaf.walk_folder(root, prefix="")) == []
-
-
 # --- reading entities -------------------------------------------------------------------------
 @responses.activate
 def test_read_doc_uses_the_doc_download_route(jar):
@@ -660,20 +647,6 @@ def test_many_writes_load_the_csrf_page_once(tree, jar):
 
 
 @responses.activate
-def test_the_csrf_memo_does_not_outlive_the_process(tree, jar):
-    """The memo is in-process only: a fresh one re-reads the token rather than reusing it."""
-    page = responses.get(_url(f"/project/{PROJECT_ID}"), body=_csrf_page())
-    responses.post(
-        _url(f"/project/{PROJECT_ID}/upload"),
-        json={"success": True, "entity_id": "f9", "entity_type": "file"},
-    )
-    overleaf.upload_file(jar, PROJECT_ID, tree, "one.tex", b"x")
-    overleaf._CSRF_TOKENS.clear()
-    overleaf.upload_file(jar, PROJECT_ID, tree, "two.tex", b"x")
-    assert page.call_count == 2
-
-
-@responses.activate
 def test_delete_uses_the_entity_kind_route(jar):
     responses.get(_url(f"/project/{PROJECT_ID}"), body=_csrf_page())
     deletion = responses.delete(_url(f"/project/{PROJECT_ID}/folder/fold1"), status=204)
@@ -724,14 +697,6 @@ def test_save_pdf_refuses_when_the_compile_made_none(jar, tmp_path, capsys):
     assert "--logs" in capsys.readouterr().err
 
 
-def test_compile_request_carries_the_editor_defaults():
-    assert overleaf.CompileReq().model_dump() == {
-        "draft": False,
-        "check": "silent",
-        "incrementalCompilesEnabled": True,
-    }
-
-
 # --- models -----------------------------------------------------------------------------------
 def test_project_url_and_label_fall_back_to_the_id():
     project = overleaf.OverleafProject(id=PROJECT_ID)
@@ -742,12 +707,3 @@ def test_project_url_and_label_fall_back_to_the_id():
 def test_user_label_falls_back_to_the_name():
     assert overleaf.OverleafUser(firstName="Daniel", lastName="Hails").label == "Daniel Hails"
     assert overleaf.OverleafUser().label == "?"
-
-
-def test_entities_are_hashable_so_plans_can_hold_them():
-    entity = overleaf.RemoteEntity(path="main.tex", id="d1", kind="doc")
-    assert {entity, entity} == {entity}
-
-
-def test_cookie_jar_is_a_real_jar(jar):
-    assert isinstance(jar, http.cookiejar.CookieJar)

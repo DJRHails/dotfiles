@@ -70,14 +70,6 @@ fi
 # Activate the venv
 source "$DOTFILES/modules/askllm/.venv/bin/activate"
 
-# The location of this file is defined in the $DOTFILES variable
-# which is set in the .bashrc file.
-
 cd "$DOTFILES/modules/askllm" || exit
 # Run with unbuffered output for real-time streaming
 PYTHONUNBUFFERED=1 python3 -u -m askllm "$@"
-status=$?
-
-# Deactivate the venv, preserving the exit status of askllm
-deactivate
-exit $status

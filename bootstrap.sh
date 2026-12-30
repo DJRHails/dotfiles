@@ -68,10 +68,6 @@ parse_args() {
     done
 }
 
-cmd_exists() {
-    command -v "$1" &> /dev/null
-}
-
 run() {
   local module_dir=$1
   local script_name=$2

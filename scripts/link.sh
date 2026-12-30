@@ -16,33 +16,25 @@ link::file () {
       return
     elif [ "$overwrite_all" == "false" ] && [ "$backup_all" == "false" ] && [ "$skip_all" == "false" ]
     then
-      local currentSrc
-      currentSrc="$(readlink "$dst")"
-
-      if [ "$currentSrc" == "$src" ]
-      then
-        skip=true;
-      else
-        feedback::ask "File already exists: $dst (${src##*/})), what do you want to do?\n\
+      feedback::ask "File already exists: $dst (${src##*/})), what do you want to do?\n\
         [s]kip, [S]kip all, [o]verwrite, [O]verwrite all, [b]ackup, [B]ackup all?"
 
-        case "$(feedback::get_answer)" in
-          o )
-            overwrite=true;;
-          O )
-            overwrite_all=true;;
-          b )
-            backup=true;;
-          B )
-            backup_all=true;;
-          s )
-            skip=true;;
-          S )
-            skip_all=true;;
-          * )
-            ;;
-        esac
-      fi
+      case "$(feedback::get_answer)" in
+        o )
+          overwrite=true;;
+        O )
+          overwrite_all=true;;
+        b )
+          backup=true;;
+        B )
+          backup_all=true;;
+        s )
+          skip=true;;
+        S )
+          skip_all=true;;
+        * )
+          ;;
+      esac
     fi
 
     overwrite=${overwrite:-$overwrite_all}

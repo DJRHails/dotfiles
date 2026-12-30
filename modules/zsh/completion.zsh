@@ -1,12 +1,7 @@
-_grab() {
-  _files -W "(${1//:/ })" -/;
-}
-compdef _grab grab
-
 _jump() {
   _files -W "(${1//:/ })" -/;
 }
-compdef _jump jump
+compdef _jump grab jump
 
 _p() { _jump $PROJECTS }
 compdef _p p

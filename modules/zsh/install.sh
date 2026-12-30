@@ -5,7 +5,7 @@
 [[ ":$PATH:" != *":$HOME/.local/bin:"* ]] && export PATH="$HOME/.local/bin:$PATH"
 
 install::package "ZSH" "zsh"
-install::package "tree" "tree"  # t1-t3/te aliases + fzf previews (already in install.macos.sh)
+install::package "tree" "tree"  # t1-t3/te aliases + fzf previews
 
 # Set as default shell
 ZSH_SHELL_LOC=$(which zsh)
@@ -27,7 +27,7 @@ then
 fi
 
 # Install sheldon plugin manager
-if ! cmd_exists sheldon; then
+if ! platform::command_exists sheldon; then
   SHELDON_INSTALLER="$(mktemp)"
   curl --proto '=https' -fLsS https://rossmacarthur.github.io/install/crate.sh \
     -o "$SHELDON_INSTALLER" \
@@ -37,7 +37,7 @@ if ! cmd_exists sheldon; then
 fi
 
 # Install starship prompt
-if ! cmd_exists starship; then
+if ! platform::command_exists starship; then
   mkdir -p ~/.local/bin
   STARSHIP_INSTALLER="$(mktemp)"
   curl -fsS https://starship.rs/install.sh -o "$STARSHIP_INSTALLER" \

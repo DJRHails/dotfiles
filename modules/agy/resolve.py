@@ -82,7 +82,7 @@ def resolve(prefix: str) -> dict[str, str]:
     agy_dirs = _antigravity_dirs()
     summaries = _load_summaries(agy_dirs)
 
-    candidates: dict[str, int] = {}  # conversation_id -> latest mtime_ns
+    candidates: set[str] = set()
     for agy_dir in agy_dirs:
         brain = agy_dir / "brain"
         if brain.is_dir():
@@ -92,15 +92,13 @@ def resolve(prefix: str) -> dict[str, str]:
                     continue
                 transcript = conv_dir / ".system_generated" / "logs" / "transcript.jsonl"
                 if transcript.exists():
-                    mtime = transcript.stat().st_mtime_ns
-                    candidates[cid] = max(candidates.get(cid, 0), mtime)
+                    candidates.add(cid)
         convs = agy_dir / "conversations"
         if convs.is_dir():
             for pb in convs.glob(f"{needle}*.pb"):
                 cid = pb.stem.lower()
                 if _UUID_RE.match(cid) and cid.startswith(needle):
-                    mtime = pb.stat().st_mtime_ns
-                    candidates[cid] = max(candidates.get(cid, 0), mtime)
+                    candidates.add(cid)
 
     # Exclude subagents — only top-level conversations are resumable.
     resumable = [

@@ -22,17 +22,6 @@ ghsquash::get_number () {
   echo "$pr_number"
 }
 
-# Provide autocomplete for branch names
-ghsquash::complete () {
-  local cur opts
-  COMPREPLY=()
-  cur="${COMP_WORDS[COMP_CWORD]}"
-  opts=$(git branch --list | cut -d' ' -f2)
-
-  mapfile -t COMPREPLY < <(compgen -W "${opts}" -- "${cur}")
-  return 0
-}
-
 ghsquash::main() {
   local branch_name="$1"
   pr_name=$(ghsquash::get_name "$branch_name")
@@ -48,8 +37,6 @@ ghsquash::main() {
   git merge --squash "$branch_name"
   git commit -m "$pr_name (#$pr_number)"
 }
-
-complete -F ghsquash::complete ghsquash
 
 . "$DOTFILES/scripts/core/main.sh"
 

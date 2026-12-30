@@ -5,4 +5,3 @@
 install::cask "Fira Code" "font-fira-code"
 
 install::package "fd" "fd"
-install::package "tree" "tree"

@@ -24,9 +24,6 @@ type ShellStatus = "running" | "exited" | "killed";
 /** A command whose combined output is kept in memory and mirrored to a log file. */
 interface BackgroundShell {
   id: string;
-  command: string;
-  cwd: string;
-  startedAt: number;
   child: ChildProcess;
   status: ShellStatus;
   exitCode: number | null;
@@ -57,16 +54,8 @@ function effectiveBackgroundAfterSeconds(): number {
   return DEFAULT_BACKGROUND_AFTER_SECONDS;
 }
 
-/** Kill a process and its whole group (cross-platform). */
+/** Kill a process and its whole group. */
 function killProcessTree(pid: number): void {
-  if (process.platform === "win32") {
-    try {
-      spawn("taskkill", ["/F", "/T", "/PID", String(pid)], { stdio: "ignore", detached: true, windowsHide: true });
-    } catch {
-      // taskkill unavailable; nothing else to try.
-    }
-    return;
-  }
   try {
     process.kill(-pid, "SIGKILL");
   } catch {
@@ -89,11 +78,7 @@ function backgroundLogDir(): string {
 function killAllShells(): void {
   for (const shell of shells.values()) {
     if (shell.status === "running" && shell.child.pid) killProcessTree(shell.child.pid);
-    try {
-      shell.logStream?.end();
-    } catch {
-      // Stream already closed.
-    }
+    shell.logStream?.end();
   }
 }
 
@@ -121,12 +106,9 @@ function spawnCommand(command: string, cwd: string): ChildProcess {
   return child;
 }
 
-function createShellState(command: string, cwd: string, child: ChildProcess): BackgroundShell {
+function createShellState(child: ChildProcess): BackgroundShell {
   return {
     id: "",
-    command,
-    cwd,
-    startedAt: Date.now(),
     child,
     status: "running",
     exitCode: null,
@@ -192,22 +174,14 @@ function markExited(shell: BackgroundShell, code: number | null): void {
   if (shell.status !== "running") return;
   shell.status = "exited";
   shell.exitCode = code;
-  try {
-    shell.logStream?.end();
-  } catch {
-    // Stream already closed.
-  }
+  shell.logStream?.end();
 }
 
 /** Kill a running shell and mark it killed. */
 function killShell(shell: BackgroundShell): void {
   if (shell.child.pid) killProcessTree(shell.child.pid);
   shell.status = "killed";
-  try {
-    shell.logStream?.end();
-  } catch {
-    // Stream already closed.
-  }
+  shell.logStream?.end();
 }
 
 /**
@@ -323,7 +297,7 @@ async function runBash(params: BashParams, signal: AbortSignal | undefined, cwd:
   const { command, timeout, run_in_background } = params;
   if (signal?.aborted) throw new Error("Command aborted");
   const child = spawnCommand(command, cwd);
-  const shell = createShellState(command, cwd, child);
+  const shell = createShellState(child);
   const onData = (buf: Buffer) => appendChunk(shell, buf);
   child.stdout?.on("data", onData);
   child.stderr?.on("data", onData);

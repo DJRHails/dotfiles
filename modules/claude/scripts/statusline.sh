@@ -42,24 +42,14 @@ IFS=$'\t' read -r current_dir model_name cost lines_added lines_removed duration
     ] | @tsv'
 )
 
-# Bash-level fallback: if jq crashed entirely, extract fields individually
-if [ -z "$current_dir" ] && [ -z "$model_name" ]; then
-    current_dir=$(echo "$stdin_data" | jq -r '.workspace.current_dir // .cwd // "unknown"' 2>/dev/null)
-    model_name=$(echo "$stdin_data" | jq -r '.model.display_name // "Unknown"' 2>/dev/null)
-    cost=$(echo "$stdin_data" | jq -r '(.cost.total_cost_usd // 0)' 2>/dev/null)
-    lines_added=$(echo "$stdin_data" | jq -r '(.cost.total_lines_added // 0)' 2>/dev/null)
-    lines_removed=$(echo "$stdin_data" | jq -r '(.cost.total_lines_removed // 0)' 2>/dev/null)
-    duration_ms=$(echo "$stdin_data" | jq -r '(.cost.total_duration_ms // 0)' 2>/dev/null)
-    ctx_used=""
-    cache_pct="0"
-    session_id=$(echo "$stdin_data" | jq -r '.session_id // ""' 2>/dev/null)
-    : "${current_dir:=unknown}"
-    : "${model_name:=Unknown}"
-    : "${cost:=0}"
-    : "${lines_added:=0}"
-    : "${lines_removed:=0}"
-    : "${duration_ms:=0}"
-fi
+# Defaults, in case jq crashed entirely
+: "${current_dir:=unknown}"
+: "${model_name:=Unknown}"
+: "${cost:=0}"
+: "${lines_added:=0}"
+: "${lines_removed:=0}"
+: "${duration_ms:=0}"
+: "${cache_pct:=0}"
 
 # Git info
 if cd "$current_dir" 2>/dev/null; then

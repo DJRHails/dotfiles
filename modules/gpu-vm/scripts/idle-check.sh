@@ -3,7 +3,6 @@
 # Run every minute: * * * * * ~/.files/modules/gpu-vm/scripts/idle-check.sh
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "${SCRIPT_DIR}/config.sh"
 source "${SCRIPT_DIR}/lib.sh"
 
 IDLE_DIR="${STATE_DIR}/idle"
@@ -46,7 +45,7 @@ for state_file in "${STATE_DIR}"/*.pod; do
     # Get pod connection info
     ip="" port=""
     ssh_info=$(get_pod_ssh "$pod_id" 2>/dev/null)
-    if [ -n "$ssh_info" ] && [ "$ssh_info" != "null" ]; then
+    if [ -n "$ssh_info" ]; then
         ip=$(echo "$ssh_info" | cut -d: -f1)
         port=$(echo "$ssh_info" | cut -d: -f2)
     else

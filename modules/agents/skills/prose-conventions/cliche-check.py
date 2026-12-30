@@ -27,6 +27,7 @@ import argparse
 import re
 import sys
 from bisect import bisect_right
+from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -711,7 +712,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     colour = not args.no_colour and sys.stdout.isatty()
     hits: list[Hit] = []
-    totals: dict[str, int] = {p.id: 0 for p in PATTERNS}
     for path in args.files:
         try:
             text = path.read_text(encoding="utf-8")
@@ -721,8 +721,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.windows:
             _print_windows(text, path, patterns)
         hits.extend(scan(text, path, patterns))
-        for pattern_id, count in collect_matches(text, patterns)[1].items():
-            totals[pattern_id] += count
 
     if not args.windows:
         for hit in sorted(hits, key=lambda h: (str(h.path), h.line)):
@@ -730,9 +728,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.stats:
         print()
+        totals = Counter(hit.pattern.id for hit in hits)
         for pattern_id, count in sorted(totals.items(), key=lambda kv: (-kv[1], kv[0])):
-            if count:
-                print(f"{count:>4}  {pattern_id}")
+            print(f"{count:>4}  {pattern_id}")
 
     print()
     if not hits:
