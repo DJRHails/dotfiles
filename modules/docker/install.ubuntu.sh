@@ -10,7 +10,11 @@ platform::sudo apt-get install -y \
     gnupg \
     lsb-release
 
-curl -fsSL https://download.docker.com/linux/ubuntu/gpg | platform::sudo gpg --dearmor -o /usr/share/keyrings/docker-archive-keyring.gpg
+# An existing keyring is kept: gpg would prompt over it, and `--yes` on a failed download would
+# empty it. `--yes` covers the empty file left by an interrupted run.
+[ -s /usr/share/keyrings/docker-archive-keyring.gpg ] \
+  || curl -fsSL https://download.docker.com/linux/ubuntu/gpg \
+  | platform::sudo gpg --yes --dearmor -o /usr/share/keyrings/docker-archive-keyring.gpg
 
  echo \
   "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/docker-archive-keyring.gpg] https://download.docker.com/linux/ubuntu \

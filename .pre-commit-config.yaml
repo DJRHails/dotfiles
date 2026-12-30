@@ -62,6 +62,14 @@ repos:
         language: system
         files: ^(modules/dotfiles-autoupdate/.*|tests/dotfiles-autoupdate\.test\.sh)$
         pass_filenames: false
+      # idle-check terminates pods: a failed or missing connection listing must not
+      # count as idle.
+      - id: gpu-idle-check-tests
+        name: gpu idle-check behaviour suite
+        entry: bash tests/gpu-idle-check.test.sh
+        language: system
+        files: ^(modules/gpu-vm/scripts/.*|tests/gpu-idle-check\.test\.sh)$
+        pass_filenames: false
       # link::prune_stale deletes files on every bootstrap of every host, so a
       # regression in what it considers "undeclared drift" is destructive.
       - id: link-symlinks-tests

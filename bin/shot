@@ -25,9 +25,8 @@ random_id () {
     echo "$random_adj-$random_noun"
 }
 
-id="${1:-shot}.$(random_id)"
-file="${id}.png" 
-platform::screenshot $file
+file="${1:-shot.$(random_id).png}"
+platform::screenshot "$file"
 
 log::gray "Screenshot saved as "
 log::green "${file}\n"

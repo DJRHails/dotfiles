@@ -13,6 +13,7 @@ function aenv() {
     env_file=$(echo "$env_file" | sed 's/\.[^.]*$//')
     env_files+=("$env_file")
   done
+  local -a assignments
   for (( i=${#env_files[@]}; i>=1; i-- )); do
     local file=${env_files[i]}
 
@@ -35,8 +36,9 @@ function aenv() {
           fi
 
           vars=$(echo "$line" | perl -nle 'print for m/\$\{[^}]+\}/g' | tr '\n' ' ') # extract variable names which match ${PWD}, ignore all $val
-          # xargs strips quotes
-          export $(envsubst "$vars" <<< "$line" | xargs)
+          # xargs strips quotes; one word per line keeps a quoted value's spaces together
+          assignments=(${(f)"$(envsubst "$vars" <<< "$line" | xargs printf '%s\n')"})
+          (( ${#assignments} )) && export "${assignments[@]}"
       done < $file
 
       echo "Sourced '$file'"
@@ -62,9 +64,17 @@ function poetry() {
   # if POETRY_DONT_LOAD_ENV is *not* set, then load .env if it exists
   if [[ -z "$POETRY_DONT_LOAD_ENV" && -f .env ]]; then
       echo 'Loading .env environment variables…'
-      export $(grep -v '^#' .env | tr -d ' ' | xargs)
-      command poetry "$@"
-      unset $(grep -v '^#' .env | sed -E 's/(.*)=.*/\1/' | xargs)
+      # Comments go first: a trailing `# default X=1` must not be read as an assignment.
+      # xargs strips quotes; one word per line keeps a quoted value's spaces together. Words that
+      # are not NAME=value (an `export` prefix) are dropped.
+      local -a assignments
+      assignments=(${(f)"$(sed -E '/^[[:space:]]*#/d; s/[[:space:]]+#[^'\''"]*$//; s/[[:space:]]*=[[:space:]]*/=/' .env | xargs printf '%s\n')"})
+      assignments=(${(M)assignments:#[A-Za-z_]*=*})
+      # The subshell keeps the variables out of this shell and passes on poetry's exit status.
+      (
+        (( ${#assignments} )) && export "${assignments[@]}"
+        command poetry "$@"
+      )
   else
       command poetry "$@"
   fi

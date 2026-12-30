@@ -18,11 +18,11 @@ declare -A hashmap1
 declare -A hashmap2
 
 while read -r item; do
-  hashmap1["$item"]=1
+  [ -n "$item" ] && hashmap1["$item"]=1
 done < "$file1"
 
 while read -r item; do
-  hashmap2["$item"]=1
+  [ -n "$item" ] && hashmap2["$item"]=1
 done < "$file2"
 
 case "$operation" in

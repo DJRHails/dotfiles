@@ -38,8 +38,11 @@ ghsquash::main() {
   pr_name=$(ghsquash::get_name "$branch_name")
   pr_number=$(ghsquash::get_number "$branch_name")
 
-  # Check if we are continuing a merge
-  if [[ -f ".git/MERGE_HEAD" ]]; then
+  # Check if we are continuing a merge. `git merge --squash` never writes MERGE_HEAD; it
+  # leaves SQUASH_MSG, which lists the commits being squashed.
+  local tip
+  if tip=$(git rev-parse --verify --quiet "${branch_name}^{commit}") \
+    && grep -qs "^commit $tip" "$(git rev-parse --git-path SQUASH_MSG)"; then
     echo "Continuing merge..."
     git commit -m "$pr_name (#$pr_number)"
     exit

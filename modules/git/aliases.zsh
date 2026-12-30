@@ -73,7 +73,8 @@ gwtclone() {
     fi
     
     # Find or create github.com directory
-    local github_root=$(find_in_path "github.com") || {
+    local github_root
+    github_root=$(find_in_path "github.com") || {
       echo "Error: Could not find github.com directory structure"
       github_root="$(pwd)/github.com"
       mkdir -p "$github_root"
@@ -104,12 +105,15 @@ gwta() {
     fi
     
     # Get the repo root and remote URL
-    local repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || {
+    # Declared apart from the assignment: `local x=$(cmd)` hides cmd's status.
+    local repo_root
+    repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || {
         echo "Error: Not in a git repository"
         return 1
     }
     
-    local remote_url=$(git remote get-url origin 2>/dev/null) || {
+    local remote_url
+    remote_url=$(git remote get-url origin 2>/dev/null) || {
         echo "Error: No origin remote found"
         return 1
     }
@@ -158,7 +162,9 @@ gwtb() {
     fi
     
     # Get the repo root
-    local repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || {
+    # Declared apart from the assignment: `local x=$(cmd)` hides cmd's status.
+    local repo_root
+    repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || {
         echo "Error: Not in a git repository"
         return 1
     }

@@ -117,6 +117,23 @@ check "destination with spaces is linked" \
   "$module/base.conf.file" \
   "$(link_target "$HOME/Library/Application Support/App/settings")"
 
+# --- the prompt reads the caller's stdin, not the conf ----------------------
+setup_module
+printf 'base.conf.file -> ~/.config/app/base\nos.conf.file -> ~/.config/app/os\n' \
+  > "$module/symlinks.conf"
+mkdir -p "$HOME/.config/app"
+printf 'mine\n' > "$HOME/.config/app/base"
+# `set +u` as under bootstrap.sh: feedback::ask is called without its optional default.
+printf 's\n' | {
+  set +u
+  link::extract_and_link "$module/symlinks.conf"
+} > /dev/null 2>&1
+
+check "the skipped destination is left as it was" \
+  "mine" "$(cat "$HOME/.config/app/base")"
+check "the entry after a prompt is still linked" \
+  "$module/os.conf.file" "$(link_target "$HOME/.config/app/os")"
+
 if ((fails)); then
   printf '\n%d check(s) failed\n' "$fails"
   exit 1

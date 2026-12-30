@@ -285,7 +285,8 @@ else
   worktree::info "using standard checkout path (fast path unavailable)"
 fi
 
-declare -A WORKTREE_PATHS
+declare -A WORKTREE_PATHS=()
+FAILED_WORKTREES=0
 for branch in "${BRANCHES[@]}"; do
   dirname="${branch//\//-}"
   wt="$MAIN/.data/worktrees/$dirname"
@@ -312,6 +313,7 @@ for branch in "${BRANCHES[@]}"; do
     git -c "checkout.workers=$CHECKOUT_WORKERS" worktree add "$wt" "$branch" \
       || {
         worktree::warn "failed to create worktree for $branch"
+        FAILED_WORKTREES=$((FAILED_WORKTREES + 1))
         continue
       }
   else
@@ -319,6 +321,7 @@ for branch in "${BRANCHES[@]}"; do
       "$NEW_BRANCH_BASE" \
       || {
         worktree::warn "failed to create worktree for $branch"
+        FAILED_WORKTREES=$((FAILED_WORKTREES + 1))
         continue
       }
   fi
@@ -453,13 +456,17 @@ done
 FAILED=0
 for pid in "${PIDS[@]}"; do
   if ! wait "$pid"; then
-    ((FAILED++))
+    FAILED=$((FAILED + 1))
   fi
 done
 
 if [[ $FAILED -gt 0 ]]; then
   worktree::warn "$FAILED bootstrap job(s) failed"
-  exit 1
 fi
 
 worktree::info "done: ${#WORKTREE_PATHS[@]} worktree(s) created"
+
+if ((FAILED_WORKTREES > 0)); then
+  worktree::warn "$FAILED_WORKTREES worktree(s) could not be created"
+fi
+((FAILED == 0 && FAILED_WORKTREES == 0)) || exit 1
