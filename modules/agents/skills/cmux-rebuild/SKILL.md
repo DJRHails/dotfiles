@@ -182,8 +182,8 @@ pi sessions, and agents on remote hosts, still take the manual path:
    detached sessions, and `|| exec zsh` keeps a failed resume debuggable) and creates the session
    with `mosh <host> -- zellij --session cmux-<host>-<kind>-<slug> --new-session-with-layout
    <abs-path>`. The script resolves the id fragment against the same stores the resolvers search
-   (every `~/.pi*` profile included) and aborts on ambiguity — `pi::resume` fuzzy-matches and
-   would `head -1` one of two — and on remote session-name collisions (an existing name, live or
+   (every `~/.pi*` profile included) and aborts on ambiguity (as `claude::resume` and
+   `pi::resume` do) and on remote session-name collisions (an existing name, live or
    EXITED skeleton, would be attached instead of running the layout). Booting surfaces eat ~half
    of first sends, so it polls for evidence (the command's echo, the session id on a non-echo
    statusline line, the session existing remotely) and re-sends — up to 3 attempts, only while

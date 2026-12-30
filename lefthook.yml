@@ -46,6 +46,10 @@ pre-commit:
     # `bash` quietly becomes macOS's 3.2 and bash-4 scripts die half-way.
     zprofile-brew-path-tests:
       run: zsh -f tests/zprofile-brew-path.test.zsh
+    # ssh::durable's ctrl-x force-deletes a live session, so the y/N prompt is all that
+    # protects running work; pi::resume must not guess between sessions.
+    session-tools-tests:
+      run: python3 tests/session_tools_test.py
     session-resume-tests:
       run: python3 tests/session-resume.test.py
     # mdunwrap rewrites markdown in place, and a reflow bug fails quietly: two bullets

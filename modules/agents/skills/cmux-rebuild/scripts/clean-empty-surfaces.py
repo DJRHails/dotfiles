@@ -10,6 +10,10 @@ A rebuild leaves two kinds of junk behind. Both LOOK different on screen but are
                shell prompt. Screen text looks busy (status bar, starship, direnv noise) but the
                pane tree runs nothing real.
 
+A surface is closed only on evidence: when a read it depends on fails or times out the verdict is
+`unknown` and the surface is left open. A surface with no zellij session is also kept while its
+process tree (`cmux top` + `ps`) runs anything but idle shells, however quiet the screen.
+
 Judging emptiness by screen text alone gets bare-wrappers wrong, so wrappers are judged the way
 rebuild-durable.py and zellij::sweep-husks judge them: by the pane PROCESS TREE. Surfaces holding
 a remote (mosh) session, or a local session running real work, are always kept.
@@ -47,6 +51,7 @@ _SPEC.loader.exec_module(_RD)
 TREE_ATTEMPTS = 3
 TREE_RETRY_WAIT = 15
 TREE_TIMEOUT = 60
+READ_TIMEOUT = 30
 
 CLOSE = "--close" in sys.argv
 SELF_SURFACE = os.environ.get("CMUX_SURFACE_ID", "")
@@ -104,11 +109,71 @@ BINDING = re.compile(
 )
 
 
-def cmux(*args: str) -> str:
-    """Run a cmux CLI command, returning stdout (empty string on failure)."""
-    return subprocess.run(
-        ["cmux", *args], capture_output=True, text=True
-    ).stdout.strip()
+# A process that is only holding a terminal open: a login wrapper, or a shell given no script or
+# command. Anything else in a surface's process tree is work. `HUSK_NOISE` in rebuild-durable.py is
+# looser: it judges zellij panes, where prompt helpers (`bash -c`, awk, sed, grep) come and go.
+IDLE_SHELL = re.compile(
+    r"""
+    ^ (?:
+        (?: \S*/ )? login (?: \s .* )?          # macOS login wrapper
+      | -? (?: \S*/ )? (?: zsh | bash | sh | fish )   # shell, optionally a "-zsh" login shell
+        (?: \s+ (?: -[il]+ | --login ) )*        # interactive / login flags only
+    ) $
+    """,
+    re.X,
+)
+
+
+def read(*cmd: str) -> str | None:
+    """Stdout of a read-only command, or None when it failed or timed out (never "empty")."""
+    try:
+        done = subprocess.run(list(cmd), check=False, capture_output=True, text=True,
+                              timeout=READ_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return None
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def surface_processes(ref: str) -> list[str] | None:
+    """Commands in the surface's process tree, or None when the tree cannot be read."""
+    top = read("cmux", "top", "--all", "--processes", "--flat", "--format", "tsv")
+    ps = read("ps", "-axww", "-o", "pid=,ppid=,command=")
+    if top is None or ps is None:
+        return None
+    # TSV columns 4-6: row type, pid, owning ref.
+    owners = {
+        cols[4]: cols[5]
+        for cols in (line.split("\t") for line in top.splitlines())
+        if len(cols) >= 6 and cols[3] == "process" and cols[5].startswith("surface:")
+    }
+    procs = {p[0]: (p[1], p[2]) for p in (line.split(None, 2) for line in ps.splitlines())
+             if len(p) == 3}
+    # No surface owning any process means `top` was not understood: this script's own surface runs.
+    if not owners or not procs:
+        return None
+    stack = [pid for pid, owner in owners.items() if owner == ref]
+    seen: set[str] = set()
+    while stack:
+        pid = stack.pop()
+        if pid not in procs:
+            return None
+        if pid not in seen:
+            seen.add(pid)
+            stack += [child for child, (ppid, _) in procs.items() if ppid == pid]
+    return [procs[pid][1] for pid in sorted(seen)]
+
+
+def classify_plain(surface: dict, verdict: str, detail: str) -> tuple[str, str]:
+    """Confirm an empty-looking surface with no zellij session really runs nothing."""
+    commands = surface_processes(surface["ref"])
+    if commands is None:
+        return "unknown", "process tree unreadable"
+    if job := next((c for c in commands if not IDLE_SHELL.match(c)), None):
+        return "keep", f"running: {job}"
+    # An exited terminal has no processes; an idle shell must have at least its shell.
+    if not commands and verdict == "empty-idle-shell":
+        return "unknown", "no processes listed"
+    return verdict, detail
 
 
 class TreeSnapshotError(RuntimeError):
@@ -197,15 +262,20 @@ def classify(surface: dict, meaningful: set[str]) -> tuple[str, str]:
         return "keep", surface["kind"]
 
     ref, ws = surface["uuid"], surface["ws"]["uuid"]
-    screen = cmux("read-screen", "--surface", ref, "--workspace", ws)
-    raw = cmux("surface", "resume", "get", "--surface", ref, "--workspace", ws)
+    screen = read("cmux", "read-screen", "--surface", ref, "--workspace", ws)
+    raw = read("cmux", "surface", "resume", "get", "--surface", ref, "--workspace", ws)
+    if screen is None or raw is None:
+        return "unknown", "screen or resume binding read failed"
     binding = " ".join(raw.split())
 
-    if not screen.strip():
+    if not screen:
         # Re-read: a single blank read can be a transient repaint, not a dead terminal.
         time.sleep(0.3)
-        if not cmux("read-screen", "--surface", ref, "--workspace", ws).strip():
-            return "empty-dead-husk", binding or "(no binding)"
+        screen = read("cmux", "read-screen", "--surface", ref, "--workspace", ws)
+        if screen is None:
+            return "unknown", "screen re-read failed"
+        if not screen:
+            return classify_plain(surface, "empty-dead-husk", binding or "(no binding)")
 
     session, remote = None, False
     if m := STATUS_BAR.search(screen):
@@ -215,7 +285,9 @@ def classify(surface: dict, meaningful: set[str]) -> tuple[str, str]:
     if session is None:
         # No zellij at all — a plain shell surface. Empty unless something is on screen.
         busy = len(screen.splitlines()) > 3
-        return ("keep", "plain shell") if busy else ("empty-idle-shell", "plain shell")
+        if busy:
+            return "keep", "plain shell"
+        return classify_plain(surface, "empty-idle-shell", "plain shell")
 
     if session in KEEP:
         return "keep", f"{session} (--keep)"
@@ -237,13 +309,17 @@ def classify(surface: dict, meaningful: set[str]) -> tuple[str, str]:
 
 def main() -> int:
     meaningful = _RD.local_meaningful()
-    empty = []
+    empty, unknown = [], 0
     for surface in surfaces():
         verdict, detail = classify(surface, meaningful)
         title, name = surface["title"][:30], surface["ws"]["name"][:26]
         print(f"{surface['ref']:12} {name:26.26} {title:30.30} {verdict:19} {detail[:60]}")
         if verdict.startswith("empty-"):
             empty.append(surface)
+        unknown += verdict == "unknown"
+
+    if unknown:
+        print(f"\n{unknown} surfaces unknown (a read failed) — left open")
 
     if not empty:
         print("\nno empty surfaces")

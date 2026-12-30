@@ -352,11 +352,15 @@ done
 printf '%s' "$cur" > "$sig"
 awk -F'\t' -v kf="$killed" 'BEGIN{while((getline l < kf)>0) k[l]=1} !($1 in k)' "$m"
 POLL
-        # kill.sh: delete the selected zellij session on the host (force-kills a live one) and
-        # record it in $killed so the list drops it immediately.
+        # kill.sh: after a y/N prompt (default No), delete the selected zellij session on the host
+        # (force-kills a live one) and record it in $killed so the list drops it immediately.
         cat > "$killsh" <<'KILL'
 #!/bin/sh
 host=$1 s=$2 killed=$3
+[ -n "$s" ] || exit 0
+printf 'delete session %s on %s? [y/N] ' "$s" "$host" >/dev/tty
+IFS= read -r answer </dev/tty || exit 0
+case $answer in [yY] | [yY][eE][sS]) ;; *) exit 0 ;; esac
 ssh "$host" zellij delete-session --force "$s" >/dev/null 2>&1 && printf '%s\n' "$s" >> "$killed"
 KILL
         ssh::durable::stream_supervisor "$host" "$mirror" "$done" "$req" "$quit" "$pidf" "$autherr" "$statusf" &
@@ -383,7 +387,7 @@ KILL
                 --bind "start:reload(sh $show $mirror $killed)" \
                 --bind "load:transform-header[test -s $autherr && cat $autherr || { test -s $statusf && printf '%s · %s' \"\$(cat $statusf)\" '$hdr' || echo '$hdr'; }]+transform[test -f $done && echo 'reload(sh $show $mirror $killed)+unbind(load)' || echo 'reload(sh $poll $mirror $done $sig $killed)']" \
                 --bind "ctrl-r:execute-silent(command rm -f $done $autherr $sig; : > $req)+rebind(load)+reload(sh $show $mirror $killed)" \
-                --bind "ctrl-x:execute-silent(sh $killsh ${(q)host} {1} $killed)+reload(sh $show $mirror $killed)")
+                --bind "ctrl-x:execute(sh $killsh ${(q)host} {1} $killed)+reload(sh $show $mirror $killed)")
             pick=$?
         fi
 

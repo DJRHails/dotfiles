@@ -75,15 +75,23 @@ pi::glm() {
 pi::resume() {
   emulate -L zsh
   local id=$1
-  [[ -n $id ]] || { echo "pi::resume: usage: pi::resume <session-id>" >&2; return 1; }
+  [[ -n $id ]] || { echo "pi::resume: usage: pi::resume <session-id-or-prefix> [options...]" >&2; return 1; }
+  shift
 
   # Sessions live at <config>/agent/sessions/<encoded-cwd>/<timestamp>_<uuid>.jsonl.
   # Search every config-dir variant in case isolated PI_CODING_AGENT_DIR profiles
   # are added later.
-  local file
-  file=$(command find "$HOME"/.pi*/agent/sessions -type f -name "*${id}*.jsonl" \
-           -print 2>/dev/null | head -1)
-  [[ -n $file ]] || { echo "pi::resume: no session '$id' under ~/.pi*/agent/sessions" >&2; return 1; }
+  # The id is matched as a prefix of <uuid> only, never of the timestamp. Newest first.
+  local -a files ids
+  files=( "$HOME"/.pi*/agent/sessions/**/*_${id}*.jsonl(N.om) )
+  ids=( ${(u)${files:t:r}#*_} )
+  (( ${#ids} )) || { echo "pi::resume: no session '$id' under ~/.pi*/agent/sessions" >&2; return 1; }
+  if (( ${#ids} > 1 )); then
+    print -u2 -l -- "pi::resume: '$id' is ambiguous — it prefixes ${#ids} sessions:" "  "${^ids}
+    return 1
+  fi
+  local file=$files[1]
+  id=$ids[1]
 
   # The session header line (type=session) records the real cwd. Use jq, not a
   # regex, so both compact ("cwd":"...") and spaced ("cwd": "...") JSON parse.
@@ -96,8 +104,8 @@ pi::resume() {
   # Route through the config dir that owns the session.
   local cfg=${file%%/agent/sessions/*}
   if [[ $cfg == "$HOME/.pi" ]]; then
-    pi --session "$id"
+    pi --session "$id" "$@"
   else
-    PI_CODING_AGENT_DIR=$cfg pi --session "$id"
+    PI_CODING_AGENT_DIR=$cfg pi --session "$id" "$@"
   fi
 }

@@ -25,7 +25,14 @@ log "invoked ws=$workspace socket=${CMUX_SOCKET_PATH:-default} user=$(id -un)"
 export CMUX_QUIET=1
 : "${CMUX_SOCKET_PATH:=$HOME/.local/state/cmux/cmux.sock}"
 export CMUX_SOCKET_PATH
-cli="${CMUX_BUNDLED_CLI_PATH:-/Applications/cmux.app/Contents/Resources/bin/cmux}"
+# Same app locations as modules/claude/hooks/lib/cmux-remote.sh: the binary moves between builds.
+cli="${CMUX_BUNDLED_CLI_PATH:-}"
+if [[ -z "$cli" ]]; then
+  for cli in /Applications/cmux.app/Contents/{MacOS,Resources/bin,Resources/app/bin}/cmux; do
+    [[ -x "$cli" ]] && break
+  done
+  [[ -x "$cli" ]] || cli="$(command -v cmux || printf '%s' "$cli")"
+fi
 
 [[ -x "$cli" ]] || { log "FAIL: cmux CLI not executable at $cli"; echo "cmux CLI not found at $cli" >&2; exit 1; }
 

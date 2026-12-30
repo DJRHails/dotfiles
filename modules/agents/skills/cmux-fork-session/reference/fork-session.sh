@@ -299,7 +299,9 @@ else
   forksess="cmux-${DURABLE_HOST}-fork-${fork_tag}"
   forksess="${forksess//[^a-zA-Z0-9-]/-}"
   layout="/tmp/cmux-fork-${forksess}.kdl"
-  printf 'layout {\n    pane command="zsh" {\n        args "-ic" "%s"\n    }\n}\n' "$FORK_CMD" >"$layout"
+  # FORK_CMD is shell-quoted already; a KDL string also needs \ and " escaped, or zellij rejects it.
+  kdl_cmd=$(printf '%s' "$FORK_CMD" | sed 's/[\\"]/\\&/g')
+  printf 'layout {\n    pane command="zsh" {\n        args "-ic" "%s"\n    }\n}\n' "$kdl_cmd" >"$layout"
 
   # Sidecar so the fork is itself controllable via cmux-session-tab (rename/focus) later:
   # keyed by its zellij session name, col 2 = the fork's live surface id.
