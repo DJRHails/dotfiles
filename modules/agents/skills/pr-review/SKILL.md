@@ -56,9 +56,10 @@ git fetch <remote> <base> -q && git diff --stat <remote>/<base>...HEAD && git di
 gh api repos/<owner>/<repo>/collaborators --jq length
 ```
 
-Then write the diff once: `git diff <remote>/<base>...HEAD > /tmp/review/pr.diff`
-and read it (in ≤3 chunks if it exceeds ~1,500 lines). Check out the PR
-branch if not already on it.
+Then write the diff once: `git diff --no-textconv <remote>/<base>...HEAD > /tmp/review/pr.diff`
+and read it (in ≤3 chunks if it exceeds ~1,500 lines). `--no-textconv` matters:
+without it glassine decrypts `.env.shared` and the like into your transcript.
+Check out the PR branch if not already on it.
 
 **Re-entry (a later turn on a PR you already reviewed):** run exactly one
 command first —
@@ -68,7 +69,7 @@ and compare with the **Reviewed head** your last summary comment recorded
 Equal → this is your own push echoing back: end the turn with one line, no
 re-review, no posts. Otherwise fetch the PR branch and check out the new
 head (a persisted session's working tree is still at the head you reviewed
-last turn), then review only the delta (`git diff <reviewed-head>...HEAD` —
+last turn), then review only the delta (`git diff --no-textconv <reviewed-head>...HEAD` —
 it excludes your own fix commit) and reuse the existing threads via their
 `finding:F<n>` tokens. If this session did not do the earlier review,
 recover both from GitHub in one call each: the newest comment whose body
