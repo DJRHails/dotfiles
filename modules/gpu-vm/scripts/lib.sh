@@ -84,7 +84,7 @@ create_pod() {
     local pub_key_file="${HOME}/.ssh/id_ed25519_runpod.pub"
     if [ ! -r "$pub_key_file" ]; then
         echo "[gpu-vm] Error: SSH public key not found: ${pub_key_file}" >&2
-        echo "[gpu-vm] Generate it with: ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_runpod" >&2
+        echo "[gpu-vm] Generate it with: ssh-keygen -t rsa -b 4096 -f ~/.ssh/id_ed25519_runpod" >&2
         return 1
     fi
     local pub_key
